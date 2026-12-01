@@ -4,7 +4,8 @@ People say CSS can't create, update or delete data. With some new CSS, it can. T
 engine that does it, with chess as the example. The chess can play against computer with over 1000 elo with just css and html no JavaScript
 
 **To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
-It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari although can.
+It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
+although it can with different code that's less clean (not in this repo).
 
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
 every draw. You can play two players on one screen, or against the computer, which is CSS too.
