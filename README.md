@@ -1,0 +1,130 @@
+# CSS CRUD
+
+People say CSS can't create, update or delete data. With some new CSS, it can. This is a small
+engine that does it, with chess as the example. The chess can play against computer with over 1000 elo with just css and html no javscriot
+
+**To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
+It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari although can.
+
+The stylesheet works out all the rules of chess, including castling, en passant, promotion and
+every draw. You can play two players on one screen, or against the computer, which is CSS too.
+It scored about 1200 to 1300 against Stockfish's limited-strength settings. That isn't a human
+rating.
+
+## How it works
+
+**Memory.** The page is a long row of turns. Each turn has one `<details>` element for each thing
+you can click. Clicking one opens it, and it stays open. Which ones are open is all the page
+remembers.
+
+**Turns.** Each turn gets the data from the turn before it as CSS custom properties. It sees which
+`<details>` is open, works out the new data and passes it on. If the rules don't allow the click,
+the data doesn't change.
+
+**Long games.** Turns are nested, and Chrome limits how deep HTML can nest. So every 100 turns, the
+data is turned into the sizes of invisible boxes. The next 100 turns read those sizes using anchor
+positioning and container units, and turn them back into data.
+
+| | In the engine | In chess |
+|---|---|---|
+| **Create** | a turn adds data | a move is added to the game |
+| **Read** | the page shows the newest turn's data | you see the board |
+| **Update** | a turn changes data | a piece changes square |
+| **Delete** | a turn clears data, or you close the last `<details>` to remove that turn | a captured piece is gone, or you take a move back |
+
+## Using it for other things
+
+The engine doesn't know anything about chess. It can run other things that work like this:
+
+    old data + a click = new data
+
+That could be another game, a to-do list, a stock list or a booking form. You choose:
+
+1. **The data:** a list of whole numbers, each with a maximum.
+2. **The clicks:** how many different things can be clicked.
+3. **The rules:** CSS that says whether a click is allowed, and what the new data is.
+4. **The view:** CSS that shows the data.
+
+For example, here is one row of a stock list. `--used` is whether the row exists, and `--qty` is
+how many there are. Click 1 creates the row, click 2 adds one and click 3 deletes the row.
+
+In `game.mjs`:
+
+```js
+actions: 3,
+fields: [
+  { name: 'used', max: 1 },
+  { name: 'qty', max: 99 },
+],
+```
+
+In `rules.css`:
+
+```css
+.r {
+  /* which click was it? each is 1 or 0 */
+  --add:    calc(1 - min(1, abs(var(--k) - 1)));
+  --change: calc(1 - min(1, abs(var(--k) - 2)));
+  --remove: calc(1 - min(1, abs(var(--k) - 3)));
+
+  /* is it allowed? */
+  --legal: calc(
+    var(--add) * (1 - var(--used)) +
+    var(--change) * var(--used)
+      * min(1, 99 - var(--qty)) +
+    var(--remove) * var(--used));
+
+  /* the new data */
+  --used-new: calc(
+    var(--used) + var(--add) - var(--remove));
+  --qty-new: calc(
+    (var(--qty) + var(--add) + var(--change))
+    * (1 - var(--remove)));
+}
+```
+
+These are the main parts, not a whole app. You also need starting values, a page template and a
+view. Copy how `chess/games/chess` does it, then build it with Node:
+
+    node engine/build.mjs chess/games/chess
+
+More rows means more fields. A rule can also use several rows at once, such as adding up a total.
+The comment at the top of `engine/engine.css` lists everything rules can use.
+
+## What the build script does
+
+CSS can't make new HTML elements, so all the turns have to be in the page from the start.
+`build.mjs` writes out those turns, the starting data, and the CSS that stores the data and passes
+it along. It doesn't work out any chess moves or rules. Some long, repetitive parts of `rules.css`
+were also written out with a script. The CSS works out the game while you play.
+
+The build replaces `data.css` and `state.css`. You can change the starting position in `data.css`
+without building again, but a full build will replace your changes. Add `--page-only` to keep them.
+
+## Limits
+
+- **Space is fixed.** The number of turns and the amount of data are set when you build the page.
+  Chess has 600 turns, enough for about 300 moves, counting each player's moves separately.
+- **Data is whole numbers.** Each one can have up to 1,000,000 different values. Text has to be
+  chosen from a list in the CSS.
+- **It only takes clicks.** There is no free typing, network or shared database. Each copy of the
+  page has its own data.
+- **Reloading starts again.** To keep your data, save the page in Chrome as "Webpage, Complete".
+  We tested this by saving the live page's HTML and reopening it, not through Chrome's Save menu.
+  "Webpage, HTML Only" and "Webpage, Single File" aren't expected to keep a working game.
+- **More rules and data make it slower.** The chess computer usually takes about 0.1 seconds to
+  reply. The slowest reply we saw took about 1.4 seconds.
+
+## Files
+
+- `engine/`: the engine, the page's basic styles and the build script
+- `chess/chess.html`: the game
+- `chess/games/chess/rules.css`: the rules of chess and the computer player
+- `chess/games/chess/eval.css`: the numbers the computer uses to choose moves
+- `chess/games/chess/data.css`: the starting position
+- `chess/games/chess/view.css`: how the board looks
+- `chess/games/chess/game.mjs` and `page.html`: what the build script uses to make the page
+- `chess/games/chess/state.css` and `chess/chess.channel.css`: written by the build script
+
+Inspired by Pascal Thormeier's
+[CSS as the backend](https://dev.to/thormeier/dont-try-this-at-home-css-as-the-backend-what-3oih).

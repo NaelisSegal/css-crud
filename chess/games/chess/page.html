@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cascade Chess</title>
+<!-- @head -->
+</head>
+<body>
+<!-- Skeleton: static layout in normal flow. Every computed part of the game is
+     drawn by fixed layers anchored onto the empty slots below. -->
+<div class="app">
+  <header class="masthead">
+    <h1>CASCADE CHESS</h1>
+    <p class="subtitle">every move, check and draw worked out by the stylesheet</p>
+  </header>
+  <main class="columns">
+    <section class="play" aria-label="Board">
+      <div class="slot board-slot"></div>
+      <div class="slot msg-slot"></div>
+    </section>
+    <aside class="panel">
+      <div class="slot status-slot"></div>
+      <div class="slot rewind-slot"></div>
+      <p class="newgame"><a href="">New game</a> <span>(reloads the page)</span></p>
+      <section class="help">
+        <h2>How to play</h2>
+        <ul>
+          <li>Pick a game on the board.</li>
+          <li>Click a piece, then the square it goes to. The dots show where it can go. Click another of your pieces to change your mind, or the picked piece again to put it down.</li>
+          <li>Castle by moving the king two squares. A pawn reaching the far side asks which piece it becomes.</li>
+          <li>Take back undoes your last click; against the computer it takes back its reply too.</li>
+          <li>Draws are automatic: stalemate, the fifty-move rule, threefold repetition and insufficient material.</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+</div>
+<!-- @history -->
+<!-- @view -->
+<div class="v-board"><!-- @repeat 64 --><i class="v-sq"></i><!-- @/repeat --></div>
+<div class="v-files" aria-hidden="true"><!-- @repeat 8 --><i></i><!-- @/repeat --></div>
+<div class="v-ranks" aria-hidden="true"><!-- @repeat 8 --><i></i><!-- @/repeat --></div>
+<div class="v-msg" role="status" aria-live="polite"><p class="v-msg1"></p><p class="v-msg2"></p></div>
+<div class="v-status"><p class="v-mode"></p><p class="v-turn"></p><p class="v-last"></p></div>
+<!-- @/view -->
+</body>
+</html>

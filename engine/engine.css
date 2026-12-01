@@ -1,0 +1,156 @@
+/* =====================================================================
+   Cascade engine: generic runtime (hand-written). Knows nothing about
+   any game. A game supplies data, rules and presentation; the generator
+   supplies per-field plumbing (state.css) and the prepared history.
+
+   Each turn is two elements, .t and .r, see "Why a turn is two elements" below.
+
+   History markup (written by engine/build.mjs):
+
+     .history
+       .genesis > .o > i*          starting state, packed into channel words
+       section.st  (x N stretches) fixed container chain, one level per
+         .q2 > .q3 > ...           container: each is sized (anchor-size) by
+           .u                      the last packer rendered before it and
+                                   read back with container units by the
+                                   level below it (a size container's own
+                                   units read its parent), then unpacked
+             .m1 > ... .mu         only with a record (manifest `record`):
+                                   a second chain, sized by every earlier
+                                   stretch's tail record boxes (.w<j>),
+                                   unpacked on .mu (<page>.channel.css);
+                                   box-less (display: contents) except in
+                                   the stretch being played
+             .t.ab.first           turn: decodes which input is open
+               .r                  the turn's rules, its inputs and packer,
+                 details*A > summary   and the next turn nested inside
+                 .o > i*
+                 .t.ba > .r ...
+                   .t.last > .r > .t.tail > .r (tail: the state after the last turn)
+     section.view                  same container chain, unpacked into the
+       ... .vu                     view's state variables (absent when the
+                                   manifest says view: false: then the head
+                                   turn draws the game itself)
+
+   Only one packer per stretch is rendered: the head's. Each stretch's packer
+   boxes have their own anchor names (<page>.channel.css, generated), and each
+   stretch reads the names of the one before it. The view tries the newest
+   stretch's names first and falls back one stretch at a time, so it lands on
+   the newest packer that is rendered. The markup of every stretch is identical;
+   only the channel sheet knows how many there are.
+
+   Why a turn is two elements. Decoding the open input needs
+   .t:has(> .r > details[open]). Chrome re-checks every ancestor that is a
+   :has() subject whenever an input toggles, and turns are nested, so every
+   earlier turn is an ancestor. Re-checking .t is cheap: it holds only the
+   decoding, its result does not change for an earlier turn, and then its
+   subtree is left alone. (The bank aliases sit on .r too.) The rules, which can be costly,
+   sit on .r, which is never a :has() subject. With the rules on .t, a click
+   re-ran every earlier turn's rules: chess clicks grew by ~3 ms per turn played.
+
+   Contract with a game's rules (in the .r context):
+     inputs   --<field>            state before this turn
+              --k                  chosen action (1..A), 0 when none
+              --nsel               how many inputs are open
+     outputs  --<field>-new        state after this turn (default: unchanged)
+              --legal              0/1: the chosen action is allowed
+              --over               0/1: the input state has ended the game
+   Hooks for presentation:
+     .r > details > summary        one per action; --k is its action index
+     --cur (on the details)        1 on the turn that is waiting for input
+     --rewind (on the details)     1 on the latest opened input: closing it
+                                   undoes that turn
+     --head (inherited)            1 on the turn that is waiting for input
+     .edge                         shown once every prepared turn is used
+     .vu                           the final state as --<field>
+     .pin                          resets every field (generated): markup
+                                   below it restyles only when values handed
+                                   down under other names change
+   The record (only if the manifest has one; plumbing in <page>.channel.css):
+     input    --<name>             on .r: the value this turn writes, once
+     read     --<name>-l<t>        this stretch's turn t (from 0), by
+                                   inheritance; the head writes its own too
+              --<name>-g<g>        turn g + 1 of the page, earlier stretches
+              -1                   in any slot not written yet, and in
+                                   every -g slot of a stretch already
+                                   played (its turns were all accepted)
+   Patterns the generator writes from a game's manifest (state.css):
+     grid probes  --<slot>-x/-y in, --<slot> out: one cell of a packed grid
+     grid lanes   the n-th element of a context carries row n of a grid
+   ===================================================================== */
+
+@property --k      { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --nsel   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --act    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --ok     { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --legal  { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --over   { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --head   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --cur    { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --rewind { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+
+/* ---- the history has no layout of its own ---- */
+.history, .u, .mu, .vu, .t, .r, .pin { display: contents; }
+.genesis, .st, .q, .view {
+  position: fixed; top: 0; left: 0;
+  pointer-events: none;
+}
+.genesis { width: 0; height: 0; overflow: visible; }
+.st, .q, .view { container-type: size; }
+.o { display: none; }
+.o > i { position: absolute; top: 0; left: 0; }
+.genesis > .o { display: block; }
+
+/* ---- committing a turn ----
+   ok   = all earlier turns accepted, exactly one input open,
+          the rules call it legal, and the game was not already over.
+   head = the first turn that was not accepted: its packer publishes
+          the current state. cur = head, unless the game is over. */
+.t { --k: var(--act); }
+.r {
+  --ok: calc(var(--live) * (1 - min(1, abs(var(--nsel) - 1))) * var(--legal) * (1 - var(--over)));
+  --head: calc(var(--live) * (1 - var(--ok)));
+  --cur: calc(var(--head) * (1 - var(--over)));
+}
+.r > .o { display: if(style(--head: 1): block; else: none); }
+/* Only a stretch's tail (all its turns accepted) hands the game on: every
+   other packer publishes live = 0, so a stretch that reads it stays dormant
+   even if someone forces open inputs in it. */
+.t:not(.tail) > .r > .o { --live: 0; }
+
+/* ---- inputs ---- */
+.r > details {
+  --k: sibling-index();
+  display: if(style(--cur: 1): block; else: none);
+}
+.r > details > summary { list-style: none; }
+.r > details > summary::-webkit-details-marker { display: none; }
+
+/* The latest opened input is the rewind control. Within a stretch that is
+   an open input whose next turn has none open; for a stretch's last turn
+   the next stretch's first turn must also be unopened. */
+.t:has(> .r > details[open]):not(:has(> .r > .t > .r > details[open])) > .r > details[open] {
+  display: block;
+  --rewind: 1;
+}
+.st:has(+ .st .t.first > .r > details[open]) .t.last > .r > details[open] {
+  display: none;
+  --rewind: 0;
+}
+
+/* The last stretch's tail carries .edge: shown when every prepared turn has been
+   played, so the game can say the page has run out of history. */
+.edge { display: none; }
+.t.tail > .r > .edge { display: if(style(--head: 1): block; else: none); }
+
+/* ---- only turns up to the head exist for layout and style ----
+   The next turn is a later sibling of the inputs, so a sibling selector says it
+   (:has() here would make Chrome re-check every earlier turn on each toggle). */
+.r > .t { display: none; }
+.r > details[open] ~ .t { display: contents; }
+
+/* ---- stretches after the first unfinished one are dormant ----
+   Each stretch only looks at the one before it (+, not ~): a dormant stretch
+   never has its last turn opened, so it keeps the next one dormant in turn,
+   and an input never makes the browser re-check every later stretch. */
+.st:not(:has(.t.last > .r > details[open])) + .st { display: none; }

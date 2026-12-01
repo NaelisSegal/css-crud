@@ -1,0 +1,154 @@
+/* =====================================================================
+   Chess: the computer's evaluator (hand-written). These are the only numbers
+   the computer weighs; there are no stored moves. Safe to hand-edit: the page
+   reads them at play time, no rebuild needed.
+
+   Units are centipawns. Starting values: the "Simplified Evaluation Function"
+   (Tomasz Michniewski, chessprogramming.org).
+
+   How the computer uses them (rules.css, "the computer"): for every legal
+   move it adds what the move gains (value + square of what lands, minus
+   value + square of what left, plus anything captured) and a share of what
+   it then attacks, and subtracts the most it could lose to an exchange on
+   one square in reply, or to a knight or pawn fork, and it avoids allowing
+   a mate in one. Checkmate wins outright.
+   ===================================================================== */
+
+/* piece values, t: 1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen, 6 king */
+@function --value(--t <integer>) returns <integer> {
+  result: if(style(--t: 1): 100; style(--t: 2): 320; style(--t: 3): 330; style(--t: 4): 500; style(--t: 5): 900; else: 0);
+}
+
+/* the king uses its endgame table once the non-pawn material of both sides
+   together (kings not counted) is at most this */
+@function --endgame-material() returns <integer> {
+  result: 1800;
+}
+
+/* threats (a fork, a mate in one against it) are weighed for the moves whose score without them is
+   at most this far below the best move's */
+@function --threat-window() returns <integer> {
+  result: 300;
+}
+
+/* what it attacks (rules.css, "attacks"): of the enemy pieces it could win material from on the
+   board after its move, the one worth most counts this many sixteenths of that material (the
+   enemy will usually save it; more when the move gives check, which has to be answered first),
+   the others together this many (it can only save one) */
+@function --attack-best() returns <integer> {
+  result: 2;
+}
+@function --attack-check() returns <integer> {
+  result: 4;
+}
+@function --attack-rest() returns <integer> {
+  result: 4;
+}
+
+/* Square tables, from White's side: rank 8 on top, files a to h left to right,
+   as White sees the board. Black reads the same table mirrored. */
+
+@function --pst-pawn(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(  0,   0,   0,   0,   0,   0,   0,   0);
+    style(--y: 6): --rank( 50,  50,  50,  50,  50,  50,  50,  50);
+    style(--y: 5): --rank( 10,  10,  20,  30,  30,  20,  10,  10);
+    style(--y: 4): --rank(  5,   5,  10,  25,  25,  10,   5,   5);
+    style(--y: 3): --rank(  0,   0,   0,  20,  20,   0,   0,   0);
+    style(--y: 2): --rank(  5,  -5, -10,   0,   0, -10,  -5,   5);
+    style(--y: 1): --rank(  5,  10,  10, -20, -20,  10,  10,   5);
+    else:          --rank(  0,   0,   0,   0,   0,   0,   0,   0));
+}
+
+/* pawns in the endgame (the same test as the king's): go forward */
+@function --pst-pawn-end(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(  0,   0,   0,   0,   0,   0,   0,   0);
+    style(--y: 6): --rank(100, 100, 100, 100, 100, 100, 100, 100);
+    style(--y: 5): --rank( 70,  70,  70,  70,  70,  70,  70,  70);
+    style(--y: 4): --rank( 45,  45,  45,  45,  45,  45,  45,  45);
+    style(--y: 3): --rank( 25,  25,  25,  25,  25,  25,  25,  25);
+    style(--y: 2): --rank( 10,  10,  10,  10,  10,  10,  10,  10);
+    style(--y: 1): --rank(  0,   0,   0,   0,   0,   0,   0,   0);
+    else:          --rank(  0,   0,   0,   0,   0,   0,   0,   0));
+}
+
+@function --pst-knight(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(-50, -40, -30, -30, -30, -30, -40, -50);
+    style(--y: 6): --rank(-40, -20,   0,   0,   0,   0, -20, -40);
+    style(--y: 5): --rank(-30,   0,  10,  15,  15,  10,   0, -30);
+    style(--y: 4): --rank(-30,   5,  15,  20,  20,  15,   5, -30);
+    style(--y: 3): --rank(-30,   0,  15,  20,  20,  15,   0, -30);
+    style(--y: 2): --rank(-30,   5,  10,  15,  15,  10,   5, -30);
+    style(--y: 1): --rank(-40, -20,   0,   5,   5,   0, -20, -40);
+    else:          --rank(-50, -40, -30, -30, -30, -30, -40, -50));
+}
+
+@function --pst-bishop(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(-20, -10, -10, -10, -10, -10, -10, -20);
+    style(--y: 6): --rank(-10,   0,   0,   0,   0,   0,   0, -10);
+    style(--y: 5): --rank(-10,   0,   5,  10,  10,   5,   0, -10);
+    style(--y: 4): --rank(-10,   5,   5,  10,  10,   5,   5, -10);
+    style(--y: 3): --rank(-10,   0,  10,  10,  10,  10,   0, -10);
+    style(--y: 2): --rank(-10,  10,  10,  10,  10,  10,  10, -10);
+    style(--y: 1): --rank(-10,   5,   0,   0,   0,   0,   5, -10);
+    else:          --rank(-20, -10, -10, -10, -10, -10, -10, -20));
+}
+
+@function --pst-rook(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(  0,   0,   0,   0,   0,   0,   0,   0);
+    style(--y: 6): --rank(  5,  10,  10,  10,  10,  10,  10,   5);
+    style(--y: 5): --rank( -5,   0,   0,   0,   0,   0,   0,  -5);
+    style(--y: 4): --rank( -5,   0,   0,   0,   0,   0,   0,  -5);
+    style(--y: 3): --rank( -5,   0,   0,   0,   0,   0,   0,  -5);
+    style(--y: 2): --rank( -5,   0,   0,   0,   0,   0,   0,  -5);
+    style(--y: 1): --rank( -5,   0,   0,   0,   0,   0,   0,  -5);
+    else:          --rank(  0,   0,   0,   5,   5,   0,   0,   0));
+}
+
+@function --pst-queen(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(-20, -10, -10,  -5,  -5, -10, -10, -20);
+    style(--y: 6): --rank(-10,   0,   0,   0,   0,   0,   0, -10);
+    style(--y: 5): --rank(-10,   0,   5,   5,   5,   5,   0, -10);
+    style(--y: 4): --rank( -5,   0,   5,   5,   5,   5,   0,  -5);
+    style(--y: 3): --rank(  0,   0,   5,   5,   5,   5,   0,  -5);
+    style(--y: 2): --rank(-10,   5,   5,   5,   5,   5,   0, -10);
+    style(--y: 1): --rank(-10,   0,   5,   0,   0,   0,   0, -10);
+    else:          --rank(-20, -10, -10,  -5,  -5, -10, -10, -20));
+}
+
+/* the king while there is enough material on the board: stay home, castled */
+@function --pst-king(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(-30, -40, -40, -50, -50, -40, -40, -30);
+    style(--y: 6): --rank(-30, -40, -40, -50, -50, -40, -40, -30);
+    style(--y: 5): --rank(-30, -40, -40, -50, -50, -40, -40, -30);
+    style(--y: 4): --rank(-30, -40, -40, -50, -50, -40, -40, -30);
+    style(--y: 3): --rank(-20, -30, -30, -40, -40, -30, -30, -20);
+    style(--y: 2): --rank(-10, -20, -20, -20, -20, -20, -20, -10);
+    style(--y: 1): --rank( 20,  20,   0,   0,   0,   0,  20,  20);
+    else:          --rank( 20,  30,  10,   0,   0,  10,  30,  20));
+}
+
+/* the king in the endgame: come to the centre */
+@function --pst-king-end(--x <integer>, --y <integer>) returns <integer> {
+  result: if(
+    style(--y: 7): --rank(-50, -40, -30, -20, -20, -30, -40, -50);
+    style(--y: 6): --rank(-30, -20, -10,   0,   0, -10, -20, -30);
+    style(--y: 5): --rank(-30, -10,  20,  30,  30,  20, -10, -30);
+    style(--y: 4): --rank(-30, -10,  30,  40,  40,  30, -10, -30);
+    style(--y: 3): --rank(-30, -10,  30,  40,  40,  30, -10, -30);
+    style(--y: 2): --rank(-30, -10,  20,  30,  30,  20, -10, -30);
+    style(--y: 1): --rank(-30, -30,   0,   0,   0,   0, -30, -30);
+    else:          --rank(-50, -30, -30, -30, -30, -30, -30, -50));
+}
+
+/* one rank of a table: the entry for file --x */
+@function --rank(--f0 <integer>, --f1 <integer>, --f2 <integer>, --f3 <integer>, --f4 <integer>, --f5 <integer>, --f6 <integer>, --f7 <integer>) returns <integer> {
+  result: if(style(--x: 0): var(--f0); style(--x: 1): var(--f1); style(--x: 2): var(--f2); style(--x: 3): var(--f3);
+    style(--x: 4): var(--f4); style(--x: 5): var(--f5); style(--x: 6): var(--f6); else: var(--f7));
+}

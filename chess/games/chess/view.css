@@ -1,0 +1,268 @@
+/* =====================================================================
+   Chess: presentation (hand-written). Reads the state the head published
+   (.vu) and places the head turn's inputs on their squares.
+   Squares are drawn from White's side, or from Black's when you play Black.
+   ===================================================================== */
+
+@property --cell  { syntax: '<length>';  inherits: true;  initial-value: 56px; }
+@property --flip  { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --dc    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --dr    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --sx    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --sy    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --si    { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --light { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --hl    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --tone  { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --tgt   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --occ   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --kchk  { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --vtm   { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --offer { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --hot   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --gx    { syntax: '<number>';  inherits: false; initial-value: 0; }
+@property --gy    { syntax: '<number>';  inherits: false; initial-value: 0; }
+@property --gw    { syntax: '<number>';  inherits: false; initial-value: 1; }
+@property --gh    { syntax: '<number>';  inherits: false; initial-value: 1; }
+@property --px    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --py    { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --cpu   { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+@property --ended { syntax: '<integer>'; inherits: true;  initial-value: 0; }
+
+/* The frame, the out-of-turns message, the double-click guard and the Take back button come
+   from the shared page kit (engine/page.css), linked before this sheet. */
+:root { --cell: clamp(34px, calc((100vw - 32px) / 8), 64px); }
+.board-slot { anchor-name: --board; width: calc(8 * var(--cell)); height: calc(8 * var(--cell)); margin-left: 1.1rem; }
+.msg-slot { margin: .8rem 0 0 1.1rem; width: calc(8 * var(--cell)); }
+.status-slot { anchor-name: --status; height: 4.8rem; }
+
+/* ---- the state the view works from ---- */
+.vu {
+  --flip: calc(1 - min(1, abs(var(--mode) - 2)));
+  /* the side that just moved was the computer */
+  --cpu: calc(min(1, var(--mode)) * (1 - min(1, abs(1 - var(--stm) - 2 + var(--mode)))));
+  --ended: clamp(0, calc(var(--status) - 2), 1);
+}
+
+/* ---- the board ---- */
+.v-board {
+  position: fixed; position-anchor: --board;
+  top: anchor(top); left: anchor(left); width: anchor-size(width); height: anchor-size(height);
+  display: grid; grid-template-columns: repeat(8, 1fr);
+  border-radius: 3px; overflow: hidden;
+  box-shadow: 0 0 0 1px #000, 0 10px 30px #0008;
+}
+.v-sq {
+  position: relative;
+  --dc: mod(calc(sibling-index() - 1), 8);
+  --dr: round(down, calc((sibling-index() - 1) / 8));
+  --sx: calc(var(--dc) + var(--flip) * (7 - 2 * var(--dc)));
+  --sy: calc(7 - var(--dr) + var(--flip) * (2 * var(--dr) - 7));
+  --si: calc(var(--sy) * 8 + var(--sx));
+  --pc-x: mod(var(--si), 5);
+  --pc-y: round(down, calc(var(--si) / 5));
+  --light: mod(calc(var(--sx) + var(--sy)), 2);
+  /* 2 the picked piece, 1 the last move */
+  --hl: max(calc(2 * clamp(0, var(--phase) - 1, 1) * (1 - min(1, abs(var(--si) - var(--pick))))),
+            calc(min(1, 2 - min(1, abs(var(--si) - var(--lf))) - min(1, abs(var(--si) - var(--lt))))));
+  --tone: calc(2 * var(--hl) + var(--light));
+  --kchk: calc((1 - min(1, abs(abs(var(--status) - 2.5) - .5))) * (1 - min(1, abs(var(--pc) - 6 - 6 * var(--stm)))));
+  background-color: if(style(--tone: 0): #b08a62; style(--tone: 1): #e8d6b0; style(--tone: 2): #c3a64c; style(--tone: 3): #ecdc84;
+    style(--tone: 4): #b9b23a; else: #e2e06a);
+  box-shadow: if(style(--kchk: 1): inset 0 0 calc(var(--cell) * .28) calc(var(--cell) * .12) #d42a1fdd; else: none);
+}
+/* the piece */
+.v-sq::after {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font: calc(var(--cell) * .78)/1 "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif;
+  font-variant-emoji: text;
+  padding-bottom: calc(var(--cell) * .06);
+  content: if(style(--pc: 1): "\265F\FE0E"; style(--pc: 2): "\265E\FE0E"; style(--pc: 3): "\265D\FE0E"; style(--pc: 4): "\265C\FE0E";
+    style(--pc: 5): "\265B\FE0E"; style(--pc: 6): "\265A\FE0E"; style(--pc: 7): "\265F\FE0E"; style(--pc: 8): "\265E\FE0E";
+    style(--pc: 9): "\265D\FE0E"; style(--pc: 10): "\265C\FE0E"; style(--pc: 11): "\265B\FE0E"; style(--pc: 12): "\265A\FE0E"; else: "");
+  color: if(style(--pc < 7): #fbf8f0; else: #1d1a16);
+  -webkit-text-stroke: if(style(--pc < 7): calc(var(--cell) * .022) #1d1a16; else: calc(var(--cell) * .012) #000);
+  text-shadow: 0 calc(var(--cell) * .03) calc(var(--cell) * .05) #0006;
+}
+
+/* coordinates */
+.v-files, .v-ranks { position: fixed; position-anchor: --board; display: flex; color: var(--dim); font: .72rem/1 ui-monospace, Menlo, monospace; pointer-events: none; }
+.v-files { top: calc(anchor(bottom) + 4px); left: anchor(left); width: anchor-size(width); }
+.v-files > i { flex: 1; text-align: center; font-style: normal;
+  counter-reset: f calc(sibling-index() + var(--flip) * (9 - 2 * sibling-index())); }
+.v-files > i::before { content: counter(f, lower-alpha); }
+.v-ranks { top: anchor(top); left: calc(anchor(left) - 1rem); height: anchor-size(height); flex-direction: column; width: .8rem; }
+.v-ranks > i { flex: 1; display: grid; place-items: center; font-style: normal;
+  counter-reset: r calc(9 - sibling-index() + var(--flip) * (2 * sibling-index() - 9)); }
+.v-ranks > i::before { content: counter(r); }
+
+/* ---- messages under the board ---- */
+.v-msg { position: fixed; position-anchor: --msg; top: anchor(top); left: anchor(left); width: anchor-size(width); margin: 0; }
+.v-msg p { margin: 0; }
+.v-msg1 { font-size: 1.15rem; min-height: 1.6rem;
+  color: if(style(--status: 1): #f08a6c; style(--status: 2): #ff6b5b; style(--status: 3): var(--accent); else: var(--ink)); }
+.v-msg1::before {
+  content: if(
+    style(--phase: 0): "Choose a game.";
+    style(--status: 1): "Can't move there.";
+    style(--status: 2) and style(--mode: 0) and style(--stm: 0): "White is in check.";
+    style(--status: 2) and style(--mode: 0): "Black is in check.";
+    style(--status: 2): "Check! You're in check.";
+    style(--status: 3) and style(--mode: 0) and style(--stm: 0): "Checkmate, Black wins.";
+    style(--status: 3) and style(--mode: 0): "Checkmate, White wins.";
+    style(--status: 3) and style(--cpu: 1): "Checkmate, the computer wins.";
+    style(--status: 3): "Checkmate, you win!";
+    style(--status: 4): "Stalemate, it's a draw.";
+    style(--status: 5): "Draw by the fifty-move rule: fifty moves each without a capture or a pawn move.";
+    style(--status: 6): "Draw: neither side has enough material to checkmate.";
+    style(--status: 7): "Draw by threefold repetition.";
+    else: "");
+}
+.v-msg2 { color: var(--dim); font-size: .95rem; }
+.v-msg2::before {
+  content: if(
+    style(--ended: 1): "Take back to try again, or start a new game.";
+    style(--phase: 0): "Two players on one screen, or play the computer with either colour.";
+    style(--phase: 1) and style(--mode: 0) and style(--stm: 0): "White to move: pick a piece.";
+    style(--phase: 1) and style(--mode: 0): "Black to move: pick a piece.";
+    style(--phase: 1): "Your move: pick a piece.";
+    style(--phase: 2): "Pick where it goes, or another piece.";
+    else: "Pick the piece your pawn becomes.");
+}
+
+/* ---- the panel ---- */
+.v-status { position: fixed; position-anchor: --status; top: anchor(top); left: anchor(left); width: anchor-size(width); margin: 0;
+  font: .95rem/1.5 ui-monospace, Menlo, monospace; }
+.v-status p { margin: 0; }
+.v-mode { color: var(--accent); }
+.v-mode::before { content: if(style(--phase: 0): "No game yet"; style(--mode: 0): "Two players"; style(--mode: 1): "You play White"; else: "You play Black"); }
+.v-turn { counter-reset: n calc(round(down, var(--ply) / 2) + 1); display: if(style(--phase: 0): none; else: block); }
+.v-turn::before { content: "Move " counter(n) " · " if(style(--stm: 0): "White"; else: "Black") " to play"; }
+.v-last { color: var(--dim); display: if(style(--lf: 64) or style(--phase: 0): none; else: block);
+  counter-reset: ff calc(mod(var(--lf), 8) + 1) fr calc(round(down, var(--lf) / 8) + 1) tf calc(mod(var(--lt), 8) + 1) tr calc(round(down, var(--lt) / 8) + 1); }
+.v-last::before { content: if(style(--cpu: 1): "Computer: "; else: "Last move: ") counter(ff, lower-alpha) counter(fr) " → " counter(tf, lower-alpha) counter(tr); }
+
+/* ---------------------------------------------------------------------
+   Inputs: the head turn's 68 summaries. 1-64 sit on their squares,
+   65-67 are the menu, 65-68 the promotion picker.
+   Each stretch's .u is one box anchored to the board's top-left corner, and
+   the inputs are placed inside it: one anchor per stretch instead of 68 per
+   turn. (.u only unpacks the channel words; being a box changes nothing there.)
+   --------------------------------------------------------------------- */
+.st .u { display: block; position: fixed; position-anchor: --board; top: anchor(top); left: anchor(left); width: 0; height: 0; }
+.r > details > summary {
+  --flip: calc(1 - min(1, abs(var(--mode) - 2)));
+  --sx: mod(calc(var(--k) - 1), 8);
+  --sy: round(down, calc((var(--k) - 1) / 8));
+  --si: calc(var(--k) - 1);
+  --pc-x: mod(var(--si), 5);
+  --pc-y: round(down, calc(var(--si) / 5));
+  /* the promotion picker: four squares from the promotion square back towards the mover */
+  --px: mod(var(--pt), 8);
+  --py: calc(round(down, var(--pt) / 8) + (var(--k) - 65) * (2 * var(--stm) - 1));
+  --gx: if(style(--k < 65): calc(var(--sx) + var(--flip) * (7 - 2 * var(--sx)));
+           style(--phase: 3): calc(var(--px) + var(--flip) * (7 - 2 * var(--px)));
+           else: 1);
+  --gy: if(style(--k < 65): calc(7 - var(--sy) + var(--flip) * (2 * var(--sy) - 7));
+           style(--phase: 3): calc(7 - var(--py) + var(--flip) * (2 * var(--py) - 7));
+           else: calc(1.9 + (var(--k) - 65) * 1.45));
+  --gw: if(style(--k < 65) or style(--phase: 3): 1; else: 6);
+  --gh: if(style(--k < 65) or style(--phase: 3): 1; else: 1.15);
+  --offer: if(style(--phase: 0): calc(clamp(0, var(--k) - 64, 1) * clamp(0, 68 - var(--k), 1));
+              style(--phase: 3): clamp(0, calc(var(--k) - 64), 1);
+              style(--phase: 2): calc(clamp(0, 65 - var(--k), 1) * min(1, abs(var(--si) - var(--pick))));
+              else: clamp(0, calc(65 - var(--k)), 1));
+  /* worth clicking: a piece that can move, a legal target, or another own piece to switch to */
+  --vtm: if(style(--si < 16): var(--tm0); style(--si < 32): var(--tm1); style(--si < 48): var(--tm2); else: var(--tm3));
+  --hot: if(style(--phase: 1): mod(round(down, if(style(--si < 16): var(--mm0); style(--si < 32): var(--mm1); style(--si < 48): var(--mm2); else: var(--mm3)) / pow(2, mod(var(--si), 16))), 2);
+            style(--phase: 2): min(1, calc(mod(round(down, var(--vtm) / pow(2, mod(var(--si), 16))), 2)
+              + clamp(0, var(--pc) - 6 * var(--stm), 1) * clamp(0, 7 + 6 * var(--stm) - var(--pc), 1)));
+            else: 1);
+  /* a legal target of the picked piece: a dot, or a ring around a piece it can take */
+  --tgt: calc((1 - min(1, abs(var(--phase) - 2))) * clamp(0, calc(65 - var(--k)), 1) * mod(round(down, var(--vtm) / pow(2, mod(var(--si), 16))), 2));
+  --occ: min(1, var(--pc));
+  position: absolute;
+  left: calc(var(--gx) * var(--cell));
+  top: calc(var(--gy) * var(--cell));
+  width: calc(var(--gw) * var(--cell)); height: calc(var(--gh) * var(--cell));
+  box-sizing: border-box;
+  display: if(style(--offer: 1): block; else: none);
+  pointer-events: auto; outline: none;
+  cursor: if(style(--hot: 1): pointer; else: default);
+}
+.r > details > summary::before { content: "" / "Square"; }
+.r > details > summary::after {
+  content: ""; position: absolute;
+  inset: calc(37% - 33% * var(--occ));
+  border-radius: 50%;
+  background: rgb(30 25 15 / calc(.28 * (1 - var(--occ))));
+  border: calc(var(--cell) * .07 * var(--occ)) solid rgb(30 25 15 / .3);
+  display: if(style(--tgt: 1): block; else: none);
+}
+.r > details > summary:hover, .r > details > summary:focus-visible {
+  box-shadow: if(style(--hot: 1): inset 0 0 0 3px #fff8; else: none);
+}
+.r > details > summary:focus-visible { box-shadow: inset 0 0 0 3px #7fc4ff; }
+
+/* the menu */
+@container style(--phase: 0) {
+  .r > details > summary {
+    display: if(style(--offer: 1): flex; else: none); align-items: center; justify-content: center;
+    background: #221f17f2; border: 1px solid var(--accent); border-radius: 6px;
+    color: var(--ink); font: 1rem ui-monospace, Menlo, monospace;
+    box-shadow: 0 6px 20px #000a;
+  }
+  .r > details > summary::before { content: if(style(--k: 65): "Two players"; style(--k: 66): "Play White"; else: "Play Black"); }
+  .r > details > summary:hover, .r > details > summary:focus-visible { background: #3a3220; box-shadow: 0 6px 20px #000a; }
+}
+/* the promotion picker */
+@container style(--phase: 3) {
+  .r > details > summary {
+    display: if(style(--offer: 1): grid; else: none); place-items: center;
+    background: #f4efe3; border-radius: 50%; box-shadow: 0 3px 10px #000c, inset 0 0 0 2px var(--accent);
+    font: calc(var(--cell) * .74)/1 "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif;
+    font-variant-emoji: text;
+    color: if(style(--stm: 0): #fbf8f0; else: #1d1a16);
+    -webkit-text-stroke: if(style(--stm: 0): calc(var(--cell) * .022) #1d1a16; else: 0);
+  }
+  .r > details > summary::before {
+    content: if(style(--k: 65): "\265B\FE0E"; style(--k: 66): "\265C\FE0E"; style(--k: 67): "\265D\FE0E"; else: "\265E\FE0E")
+      / if(style(--k: 65): "Queen"; style(--k: 66): "Rook"; style(--k: 67): "Bishop"; else: "Knight");
+  }
+  .r > details > summary:hover, .r > details > summary:focus-visible { background: #fff; box-shadow: 0 3px 10px #000c, inset 0 0 0 3px #7fc4ff; }
+}
+
+/* ---------------------------------------------------------------------
+   The latest opened input is the rewind control. A picked piece stays on
+   its square (click it to put the piece down); a refused click stays on
+   its square too (click it to clear: the kit's ring, and a shake); anything
+   else becomes the kit's Take back (--back: 1).
+   --------------------------------------------------------------------- */
+.r > details[open] { --back: calc(1 - var(--select)); }
+@container style(--rewind: 1) {
+  .r > details > summary {
+    display: block; cursor: pointer;
+    background: none; border: 0; border-radius: 0; box-shadow: none;
+  }
+  .r > details > summary::before { content: "" / "Put the piece down"; }
+  .r > details > summary:hover, .r > details > summary:focus-visible { box-shadow: inset 0 0 0 3px #fff8; background: none; }
+}
+@container style(--rewind: 1) and style(--head: 1) {
+  .r > details > summary { background: #f08a6c33; animation: chess-shake .25s; }
+}
+@container style(--rewind: 1) and style(--head: 0) and style(--back: 1) {
+  .r > details > summary { animation: chess-fresh .12s; }
+  .t > .r > details[open] > summary::before { content: if(style(--phase: 0): "\27F2  Back to the menu"; else: "\27F2  Take back"); }
+}
+
+@keyframes chess-fresh { from, to { visibility: hidden; } }
+@keyframes chess-shake { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
+
+@media (max-width: 40rem) {
+  .board-slot, .msg-slot { margin-left: 1rem; }
+  :root { --cell: clamp(30px, calc((100vw - 3rem) / 8), 64px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r > details > summary { animation: none !important; }
+}

@@ -1,0 +1,102 @@
+/* =====================================================================
+   Cascade page kit: shared presentation (hand-written). Knows nothing
+   about any game and decides nothing: no rule reads it. Every page links
+   it after engine.css and before the game's own sheets (engine/build.mjs),
+   so a game's view.css can change any of it.
+
+   What it gives a page (the slots are empty divs in the page template;
+   the game's own layers anchor onto them):
+     the frame     colours, fonts, .app .masthead .subtitle .columns .play
+                   .panel .newgame .help; the width is --app-width
+     .msg-slot     anchor --msg, under the board: the game's messages, and
+                   the out-of-turns message below them. The game sets its
+                   width and margins.
+     .rewind-slot  anchor --rewind-slot, in the panel: the Take back button
+     .act-slot     anchor --act, in the panel: one button (Pass, End turn)
+     .edge         "This page has used up its prepared turns", under --msg
+     the guard     for 150 ms after each click nothing on the page takes a
+                   click, so a double click cannot also take the next turn
+     take back     the latest opened input, when its turn was accepted,
+                   becomes the Take back button in --rewind-slot; when the
+                   rules refused it, it stays where it is, ringed, and a
+                   click on it clears it.
+
+   A game's hook: --back on the latest opened input's details, 1 (the
+   default) for a Take back button, 0 when that input should stay where it
+   is instead (chess: a picked piece, to be put down). The
+   rules never read it.
+
+   The take-back rules use `.t > .r > details[open] > summary`. The rewind
+   input is always open, and the extra class and attribute make these rules
+   outweigh a game's own placement of its inputs (`.r > details > summary`,
+   `.r > details:nth-of-type(n) > summary`), which comes later in the
+   cascade. A game that changes a take-back rule uses the same selector.
+   ===================================================================== */
+
+@property --back { syntax: '<integer>'; inherits: true; initial-value: 1; }
+
+:root {
+  color-scheme: dark;
+  --ink: #e6e1d6; --dim: #8f8a80; --bg: #17150f; --panel: #221f17; --line: #3a352a; --accent: #e9b949;
+  --warn: #f08a6c;
+  --app-width: 60rem;
+  background: var(--bg); color: var(--ink);
+  font: 16px/1.5 Georgia, "Iowan Old Style", serif;
+}
+body { margin: 0; }
+.app { width: min(100% - 32px, var(--app-width)); margin: 1.5rem auto 3rem; }
+.masthead h1 { margin: 0; font: 700 1.5rem/1 ui-monospace, Menlo, monospace; letter-spacing: .3em; color: var(--accent); }
+.subtitle { margin: .35rem 0 1.2rem; color: var(--dim); font-style: italic; }
+.columns { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: flex-start; }
+.play { flex: none; }
+.panel { flex: 1 1 16rem; min-width: 0; }
+.msg-slot { anchor-name: --msg; height: 3.4rem; }
+.act-slot { anchor-name: --act; height: 2.6rem; width: 12rem; margin: .4rem 0; }
+.rewind-slot { anchor-name: --rewind-slot; height: 2.6rem; width: 12rem; margin: .4rem 0 .8rem; }
+.newgame { margin: 0 0 1rem; font-size: .95rem; }
+.newgame a { color: var(--accent); }
+.newgame span { color: var(--dim); font-size: .85rem; }
+.help h2 { font-size: 1rem; margin: 0 0 .3rem; color: var(--accent); font-weight: normal; letter-spacing: .05em; }
+.help ul { margin: 0; padding-left: 1.1rem; color: #b9b3a6; font-size: .92rem; }
+.help li { margin-bottom: .35rem; }
+
+/* the history's inputs above the view */
+.st { z-index: 3; }
+.view { z-index: 1; }
+
+/* ---- out of prepared turns (engine.css shows .edge on the last stretch's tail) ---- */
+.edge { position: fixed; position-anchor: --msg; top: calc(anchor(bottom) + .2rem); left: anchor(left); width: anchor-size(width);
+  color: var(--accent); }
+.edge::before { content: "This page has used up its prepared turns. Take back, or start a new game."; }
+
+/* ---- the double-click guard ----
+   A blocker over the whole page for 150 ms after each click, so a double click cannot also
+   take the next turn (or put down what it just picked up). It hangs off the head's packer,
+   which is new after every accepted click and every take back. */
+.r > .o::after {
+  content: ""; position: fixed; inset: 0;
+  pointer-events: auto; visibility: hidden;
+  animation: cascade-guard .15s;
+}
+@keyframes cascade-guard { from, to { visibility: visible; } }
+
+/* ---- take back ---- */
+/* refused: the input stays open on the turn still waiting (head); a click clears it */
+@container style(--rewind: 1) and style(--head: 1) {
+  .t > .r > details[open] > summary { box-shadow: inset 0 0 0 3px var(--warn); }
+  .t > .r > details[open] > summary::before { content: "" / "Clear"; }
+}
+/* accepted: the Take back button */
+@container style(--rewind: 1) and style(--head: 0) and style(--back: 1) {
+  .t > .r > details[open] > summary {
+    position: fixed; position-anchor: --rewind-slot;
+    left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+    box-shadow: none; filter: none; visibility: visible;
+    font: .95rem ui-monospace, Menlo, monospace;
+  }
+  .t > .r > details[open] > summary::before { content: "\27F2  Take back"; }
+  .t > .r > details[open] > summary::after { display: none; }
+  .t > .r > details[open] > summary:hover, .t > .r > details[open] > summary:focus-visible { border-color: var(--accent); box-shadow: none; }
+}
