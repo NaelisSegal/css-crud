@@ -1,7 +1,7 @@
 # CSS CRUD
 
-People say CSS can't create, update or delete data. With some new CSS, it can. This is a small
-engine that does it, with chess as the example.
+This is a small engine for making pages that create, read, update and delete data (CRUD) with just
+HTML and CSS. HTML remembers the clicks, and CSS works out the data from them. The example is chess.
 
 **To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
 It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
@@ -12,6 +12,26 @@ every draw. You can play two players on one screen, or against the computer, whi
 It's about 1200 to 1300 Elo, measured against Stockfish's limited-strength settings, so that isn't
 a human rating.
 
+## What CRUD means here
+
+The page keeps a list of clicks: each one opens a `<details>` element. CSS works out the current data
+from that list, and decides which clicks count. This is like event sourcing, where an app saves a
+list of changes and works out its data from them. The difference is that event sourcing usually only
+adds to the list. Here, Take back removes the last change, like undo.
+
+| | In the engine | In chess |
+|---|---|---|
+| **Create** | a turn adds data | a move is added to the game |
+| **Read** | the page shows the newest turn's data | you see the board |
+| **Update** | a turn changes data | a piece changes square |
+| **Delete** | a turn clears data, or you close the last `<details>` to remove that turn | a captured piece is gone, or you take a move back |
+
+**The turns are made in advance, but the answers aren't.** They're empty slots, ready for clicks. New
+chess positions and the computer's moves aren't stored in the page. CSS works them out as you play.
+
+**A new click doesn't replay everything.** Each turn starts with the data from the turn before it.
+When you open a saved page, CSS works the data out again from the saved clicks.
+
 ## How it works
 
 **Memory.** The page is a long row of turns. Each turn has one `<details>` element for each thing
@@ -20,18 +40,12 @@ remembers.
 
 **Turns.** Each turn gets the data from the turn before it as CSS custom properties. It sees which
 `<details>` is open, works out the new data and passes it on. If the rules don't allow the click,
-the data doesn't change.
+its `<details>` still opens, but the data doesn't change and no turn is used. The next click in that
+turn replaces it.
 
 **Long games.** Turns are nested, and Chrome limits how deep HTML can nest. So every 100 turns, the
 data is turned into the sizes of invisible boxes. The next 100 turns read those sizes using anchor
 positioning and container units, and turn them back into data.
-
-| | In the engine | In chess |
-|---|---|---|
-| **Create** | a turn adds data | a move is added to the game |
-| **Read** | the page shows the newest turn's data | you see the board |
-| **Update** | a turn changes data | a piece changes square |
-| **Delete** | a turn clears data, or you close the last `<details>` to remove that turn | a captured piece is gone, or you take a move back |
 
 ## Using it for other things
 
