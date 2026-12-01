@@ -53,7 +53,7 @@ The engine doesn't know anything about chess. It can run other things that work 
 
     old data + a click = new data
 
-That could be another game, a to-do list, a stock list or a booking form. You choose:
+That could be another game, a to-do list or a stock list. You choose:
 
 1. **The data:** a list of whole numbers, each with a maximum.
 2. **The clicks:** how many different things can be clicked.
