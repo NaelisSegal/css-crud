@@ -23,12 +23,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-// A channel word is a box size, exact up to 2 to the 24th. It is never
-// held whole in a registered property, which would keep 6 significant digits: the packer writes
-// it straight into the box's width or height, and the reader takes it back in two parts
-// (thousands and the rest), each a registered integer, joined only inside the unpacking calc().
-// So a word holds 16,777,216 distinct values (0..16777215); it held 1,000,000 until 2026-10-24.
-export const WORD_CAP = 16_777_216;
+// A channel word is a box size. Chrome multiplies sizes by display scale x page zoom, so large
+// words come back wrong when the page is zoomed (a limit of 2 to the 24th changed the chess board
+// at 90% zoom). Words below 2 to the 21st were exact in every test, up to a 2x display at 500%.
+// A word is never held whole in a registered property, which would keep 6 significant digits: the
+// packer writes it straight into the box's width or height, and the reader takes it back in two
+// parts (thousands and the rest), each a registered integer, joined only inside the unpacking calc().
+export const WORD_CAP = 2_097_152;
 // A field is held in registered integers and computed with calc(), which keeps 6 significant
 // digits of a result (a word joined back into one property arrives as 16777200), so a field still
 // has at most 1,000,000 values; several share a word.
