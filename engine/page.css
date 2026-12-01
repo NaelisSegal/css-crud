@@ -64,6 +64,20 @@ body { margin: 0; }
 .st { z-index: 3; }
 .view { z-index: 1; }
 
+/* ---- the wrong browser ----
+   A page can have a .unsupported message. It shows unless the browser has the CSS the engine
+   needs. Without it, the rest of the page (.columns and the engine's parts) is hidden. No script: a browser without
+   CSS functions ignores the lines that call one, and one without if() skips the whole block. */
+.unsupported { display: block; margin: 2rem 0; padding: 1rem; border: 1px solid; font-size: 1.1rem; }
+.unsupported ~ .columns { display: none; }
+.history, .view { visibility: hidden; }
+@function --when-supported(--value) { result: var(--value); }
+@supports (width: if(style(--x: 1): 1px; else: 2px)) and (width: calc(sibling-index() * 1px)) and (width: anchor-size(width)) {
+  .unsupported { display: --when-supported(none); }
+  .unsupported ~ .columns { display: --when-supported(flex); }
+  .history, .view { visibility: --when-supported(visible); }
+}
+
 /* ---- out of prepared turns (engine.css shows .edge on the last stretch's tail) ---- */
 .edge { position: fixed; position-anchor: --msg; top: calc(anchor(bottom) + .2rem); left: anchor(left); width: anchor-size(width);
   color: var(--accent); }
