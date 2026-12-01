@@ -3,8 +3,8 @@
 This is a small engine for making pages that create, read, update and delete data (CRUD) with just
 HTML and CSS. HTML remembers the clicks, and CSS works out the data from them. The example is chess.
 
-**To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
-It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
+**[Play the live demo](https://naelissegal.github.io/css-crud/chess/chess.html)** in Chrome, or
+download this repo (Code > Download ZIP) and open `chess/chess.html`. It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
 although it can with different code that's less clean (not in this repo).
 
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
