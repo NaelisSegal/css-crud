@@ -128,10 +128,14 @@ without building again, but a full build will replace your changes. Add `--page-
 - **Data is stored as whole numbers** from -999,999 to 999,999. Each one can have up to 1,000,000
   different values.
 - **Input is clicks**, including on-screen keys. CSS can't read what's typed in a normal text box.
-- **Data is kept by saving the page.** Save it in Chrome as "Webpage, Complete", then open that file
-  to carry on. Reloading without saving starts again. We tested this by saving the live page's HTML
-  and reopening it, not through Chrome's Save menu. "Webpage, HTML Only" and "Webpage, Single File"
-  aren't expected to keep a working game.
+- **Saving works, but a reload starts again.** The open `<details>` elements hold the data, so a
+  saved copy of the page's live HTML keeps it. We tested this by reopening a copy, not through
+  Chrome's Save menu. There, use "Webpage, Complete". "HTML Only" and "Single File" aren't expected
+  to keep the data. A reload loads the original page, where they're all closed.
+- **Keeping data after a reload is easy to add, but not with CSS alone.** A few lines of JavaScript
+  can remember which `<details>` are open and open them again. CSS still does everything else. We
+  tested this with chess, including after a take back. It's not included, so the page has no
+  JavaScript. To add it, you'd also need to change the page's security rule, which blocks scripts.
 - **There is no network or shared database.** Each copy of the page has its own data.
 - **More rules and data make it slower.** The chess computer usually takes about 0.1 seconds to
   reply. The slowest reply we saw took about 1.4 seconds.
