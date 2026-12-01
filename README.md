@@ -1,7 +1,7 @@
 # CSS CRUD
 
 People say CSS can't create, update or delete data. With some new CSS, it can. This is a small
-engine that does it, with chess as the example. The chess can play against computer with over 1000 elo with just css and html no JavaScript
+engine that does it, with chess as the example.
 
 **To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
 It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
