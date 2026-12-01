@@ -10,8 +10,7 @@ although it can with different code that's less clean (not in this repo).
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
 every draw. You can play two players on one screen, or against the computer, which is CSS too.
 It's about 1200 to 1300 Elo, measured against Stockfish's limited-strength settings, so that isn't
-a human rating. Those games used a JavaScript copy of the computer player, because it's faster to
-test. The copy gave the same results as the CSS on all 2,900 positions we compared.
+a human rating.
 
 ## How it works
 
