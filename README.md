@@ -106,8 +106,10 @@ without building again, but a full build will replace your changes. Add `--page-
 
 - **Space is fixed.** The number of turns and the amount of data are set when you build the page.
   Chess has 600 turns, enough for about 300 moves, counting each player's moves separately.
-- **Data is whole numbers.** Each one can have up to 1,000,000 different values. Text has to be
-  chosen from a list in the CSS.
+- **Data is whole numbers** from -999,999 to 999,999. Each one can have up to 1,000,000 different
+  values. Text has to be chosen from a list in the CSS.
+- **Your CSS can change the data by accident.** Data is stored as box sizes, so a border, padding or
+  maximum width on the engine's boxes can change it. The top of `engine/engine.css` lists them.
 - **It only takes clicks.** There is no free typing, network or shared database. Each copy of the
   page has its own data.
 - **Reloading starts again.** To keep your data, save the page in Chrome as "Webpage, Complete".

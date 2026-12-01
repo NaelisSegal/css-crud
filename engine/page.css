@@ -14,8 +14,8 @@
      .rewind-slot  anchor --rewind-slot, in the panel: the Take back button
      .act-slot     anchor --act, in the panel: one button (Pass, End turn)
      .edge         "This page has used up its prepared turns", under --msg
-     the guard     for 150 ms after each click nothing on the page takes a
-                   click, so a double click cannot also take the next turn
+     the guard     for 150 ms after each accepted click or take back, nothing
+                   on the page takes a click, so a double click cannot also take the next turn
      take back     the latest opened input, when its turn was accepted,
                    becomes the Take back button in --rewind-slot; when the
                    rules refused it, it stays where it is, ringed, and a
@@ -70,7 +70,7 @@ body { margin: 0; }
 .edge::before { content: "This page has used up its prepared turns. Take back, or start a new game."; }
 
 /* ---- the double-click guard ----
-   A blocker over the whole page for 150 ms after each click, so a double click cannot also
+   A blocker over the whole page for 150 ms after each accepted click or take back, so a double click cannot also
    take the next turn (or put down what it just picked up). It hangs off the head's packer,
    which is new after every accepted click and every take back. */
 .r > .o::after {

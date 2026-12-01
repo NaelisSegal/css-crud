@@ -34,6 +34,11 @@ export const WORD_CAP = 2_097_152;
 // digits of a result (a word joined back into one property arrives as 16777200), so a field still
 // has at most 1,000,000 values; several share a word.
 export const FIELD_CAP = 1_000_000;
+// The same 6 digits limit the values themselves, not only how many there are.
+export const VALUE_MAX = 999_999;
+// Chrome's HTML parser stops nesting at 513 levels and moves deeper elements up, which breaks
+// the turns. XHTML pages have no such limit.
+export const DEPTH_MAX = 513;
 
 export const ENGINE_FIELDS = [
   { name: 'live', max: 1, doc: 'every earlier turn was accepted' },
@@ -75,7 +80,8 @@ function probeExpr(grid, x, y) {
   const rows = [];
   for (let r = 0; r < H; r++) rows.push(`var(${grid.row(r)}) * ${eq(y, r)}`);
   const inb = `clamp(0, ${x} + 1, 1) * clamp(0, ${W} - ${x}, 1) * clamp(0, ${y} + 1, 1) * clamp(0, ${H} - ${y}, 1)`;
-  const place = order === 'msd' ? `pow(${B}, ${W - 1} - ${x})` : `pow(${B}, ${x})`;
+  const xc = `clamp(0, ${x}, ${W - 1})`;   // off the grid, pow() could overflow and spoil the whole sum
+  const place = order === 'msd' ? `pow(${B}, ${W - 1} - ${xc})` : `pow(${B}, ${xc})`;
   const digit = `mod(round(down, (${rows.join(' + ')}) / ${place}), ${B})`;
   return `calc(${inb} * ${digit} + (1 - ${inb}) * ${outside})`;
 }
@@ -183,7 +189,7 @@ export function stateCss(game) {
 
   if (game.lanes?.length) {
     add('');
-    add('/* ---- grid lanes: the n-th element of a context carries row n of a grid as --<as> ---- */');
+    add('/* ---- grid lanes: the n-th element of a context carries row n of a grid as the property named in `as` ---- */');
     const H = Math.max(...game.lanes.map(l => game.grids[l.grid].height));
     for (let r = 0; r < H; r++) {
       const byCtx = new Map();
@@ -192,7 +198,7 @@ export function stateCss(game) {
         if (r >= g.height) continue;
         byCtx.set(l.ctx, [...(byCtx.get(l.ctx) || []), `${l.as}: var(${g.row(r)});`]);
       }
-      for (const [ctx, decl] of byCtx) add(`${ctx}:nth-child(${r + 1}) { ${decl.join(' ')} }`);
+      for (const [ctx, decl] of byCtx) add(`:is(${ctx}):nth-child(${r + 1}) { ${decl.join(' ')} }`);
     }
   }
   return { css: out.join('\n') + '\n', words, C, CV };
@@ -228,7 +234,7 @@ export function channelCss(game, C, CV = C, record = []) {
     for (let s = 0; s <= N; s++) { w = `anchor-size(--c${s}-${j} width, ${w})`; h = `anchor-size(--c${s}-${j} height, ${h})`; }
     L.push(`${level('.view', j)} { width: ${w}; height: ${h}; }`);
   }
-  return L.join('\n') + '\n' + (record.length ? recordCss(game, record) : '');
+  return L.join('\n') + '\n' + (game.record?.length ? recordCss(game, record) : '');
 }
 
 // ---- the record (manifest `record`: [{ name, max }]) ----
@@ -251,11 +257,18 @@ export function recordLayout(game) {
   const local = [];   // the words of one tail: its stretch's slots
   let w = null;
   for (let t = 0; t < S; t++) for (const f of game.record || []) {
-    const r = f.max + 2;
-    if (r > FIELD_CAP) throw new Error(`record field ${f.name} has more than ${FIELD_CAP} values`);
-    if (!w || w.cap * r > WORD_CAP) { w = { cap: 1, parts: [] }; local.push(w); }
-    w.parts.push({ f, t, mult: w.cap });
-    w.cap *= r;
+    // a value that does not fit in the rest of a word is split: its low part fills that word and
+    // the rest goes in the next (part = floor(value / div) mod size). Every container is a nesting
+    // level, so wasted room in words would make pages too deep for the HTML parser.
+    let left = f.max + 2, div = 1;
+    if (left > FIELD_CAP) throw new Error(`record field ${f.name} has more than ${FIELD_CAP} values`);
+    while (left > 1) {
+      const room = w ? Math.floor(WORD_CAP / w.cap) : 0;
+      if (room < Math.min(left, 16)) { w = { cap: 1, parts: [] }; local.push(w); continue; }
+      const size = Math.min(left, room);
+      w.parts.push({ f, t, mult: w.cap, div, size, last: size === left });
+      w.cap *= size; div *= size; left = Math.ceil(left / size);
+    }
   }
   // the chain's words: stretch s's tail words in turn (s from 0), box b (from 1), width or height
   const words = [];
@@ -275,9 +288,14 @@ function recordCss(game, words) {
   }
   words.forEach((_, i) => L.push(reg(`--mh${i}`, true) + ' ' + reg(`--ml${i}`, true)));
   L.push('/* each turn writes its own slot (turn t of a stretch is t levels below the first) */');
-  for (let t = 0; t < S; t++) L.push(`.t.first > .r${' > .t > .r'.repeat(t)} { ${rec.map(f => `--${f.name}-l${t}: var(--${f.name});`).join(' ')} }`);
+  for (let t = 0; t < S; t++) L.push(`.t.first > .r${' > .t > .r'.repeat(t)} { ${rec.map(f => `--${f.name}-l${t}: clamp(-1, var(--${f.name}), ${f.max});`).join(' ')} }`);
   L.push('/* the tail packer: this stretch\'s slots, the same words in every stretch */');
-  const word = lw => `calc((0${lw ? lw.parts.map(p => ` + (clamp(-1, var(--${p.f.name}-l${p.t}), ${p.f.max}) + 1) * ${p.mult}`).join('') : ''}) * 1px)`;
+  const part = p => {
+    const x = `(clamp(-1, var(--${p.f.name}-l${p.t}), ${p.f.max}) + 1)`;
+    const shifted = p.div === 1 ? x : `round(down, ${x} / ${p.div})`;
+    return p.last ? shifted : `mod(${shifted}, ${p.size})`;
+  };
+  const word = lw => `calc((0${lw ? lw.parts.map(p => ` + ${part(p)} * ${p.mult}`).join('') : ''}) * 1px)`;
   for (let b = 1; b <= K; b++) L.push(`.o > .w${b} { width: ${word(local[2 * b - 2])}; height: ${word(local[2 * b - 1])}; }`);
   L.push('/* anchors: stretch s\'s tail record boxes are --w<s>-<b> */');
   for (let s = 1; s < N; s++) for (let b = 1; b <= K; b++) L.push(`.history > .st:nth-child(${s + 1}) .o > .w${b} { anchor-name: --w${s}-${b}; }`);
@@ -301,12 +319,13 @@ function recordCss(game, words) {
   const eq = slot => `(1 - min(1, ${rec.map(f => `abs(var(--${f.name}) - ${slot(f)})`).join(' + ')}))`;
   if (game.recordCount) {
     // the count (manifest recordCount: { name, from: [<property>, ...] }): every earlier slot
-    // (and the start) equal to this turn's values adds 1, plus 8^(i + 1) when the slot's page
+    // (and the start) equal to this turn's values adds 1, plus base^(i + 1) when the slot's page
     // turn (the start 0, turn g + 1 of the page for -g<g>) is at least var(--<from[i]>); so three
-    // octal digits for two froms. --rec-turn is this turn's own page turn, from --rec-base (the
+    // digits for two froms. base is 8 unless the manifest sets recordCount.base. Each digit holds up
+    // to base - 1: a game whose count can go higher must set a bigger base. --rec-turn is this turn's own page turn, from --rec-base (the
     // first turn of its stretch, less one), set per stretch.
-    const { name, from = [] } = game.recordCount;
-    const wt = T => `(1${from.map((f, i) => ` + ${8 ** (i + 1)} * clamp(0, ${T} - var(--${f}) + 1, 1)`).join('')})`;
+    const { name, from = [], base = 8 } = game.recordCount;
+    const wt = T => `(1${from.map((f, i) => ` + ${base ** (i + 1)} * clamp(0, ${T} - var(--${f}) + 1, 1)`).join('')})`;
     L.push(`/* the count: equal earlier slots, weighted by whether each is at or after ${from.map(f => '--' + f).join(', ')} */`);
     L.push(`@property --${name} { syntax: '<integer>'; inherits: false; initial-value: 0; }\n@property --${name}-g { syntax: '<integer>'; inherits: false; initial-value: 0; }`);
     L.push(`@property --rec-base { syntax: '<integer>'; inherits: true; initial-value: 0; }\n@property --rec-turn { syntax: '<integer>'; inherits: false; initial-value: 0; }`);
@@ -318,7 +337,9 @@ function recordCss(game, words) {
   L.push(`@property --rec-seen { syntax: '<integer>'; inherits: false; initial-value: 0; }\n@property --rec-seen-g { syntax: '<integer>'; inherits: false; initial-value: 0; }`);
   L.push(`.r { --rec-seen-g: min(1, ${[eq(f => `var(--${f.name}-start, -1)`), ...Array.from({ length: (N - 1) * S }, (_, g) => eq(f => `var(--${f.name}-g${g})`))].join(' + ')}); }`);
   for (let t = 0; t < S; t++) L.push(`.t.first > .r${' > .t > .r'.repeat(t)} { --rec-seen: min(1, var(--rec-seen-g)${Array.from({ length: t }, (_, u) => ' + ' + eq(f => `var(--${f.name}-l${u})`)).join('')}); }`);
-  // probes (manifest recordProbes: { when: '<container condition>', names: [P, ...] }): the same
+  }
+  // probes (manifest recordProbes: { when: '<container condition>', names: [P, ...] }, with or
+  // without recordCount, which replaces --rec-seen but not these): the same
   // question for values a game sheet works out on the turn's .r without playing them (Go's computer:
   // the board after a point it might choose), --<field>-P for each record field: --rec-seen-P is 1
   // when they equal the start's or an earlier slot's. Declared only inside @container <when>.
@@ -332,11 +353,13 @@ function recordCss(game, words) {
     for (let t = 0; t < S; t++) L.push(`.t.first > .r${' > .t > .r'.repeat(t)} {${pr.names.map(P => ` --rec-seen-${P}: min(1, var(--rec-seen-${P}-g)${Array.from({ length: t }, (_, u) => ' + ' + eqP(P, f => `var(--${f.name}-l${u})`)).join('')});`).join('')} }`);
     L.push('}');
   }
-  }
-  const un = [];
-  words.forEach((w, i) => w.parts.forEach(p =>
-    un.push(`--${p.f.name}-g${p.g}: calc(mod(round(down, (var(--mh${i}) * 1000 + var(--ml${i})) / ${p.mult}), ${p.f.max + 2}) - 1);`)));
-  L.push(`.mu {\n  ${un.join('\n  ')}\n}`);
+  const slots = new Map();   // a slot's value is the sum of its parts
+  words.forEach((w, i) => w.parts.forEach(p => {
+    const name = `--${p.f.name}-g${p.g}`;
+    const digit = `mod(round(down, (var(--mh${i}) * 1000 + var(--ml${i})) / ${p.mult}), ${p.size})`;
+    slots.set(name, [...(slots.get(name) || []), p.div === 1 ? digit : `${digit} * ${p.div}`]);
+  }));
+  if (slots.size) L.push(`.mu {\n  ${[...slots].map(([name, ds]) => `${name}: calc(${ds.join(' + ')} - 1);`).join('\n  ')}\n}`);
   return L.join('\n') + '\n';
 }
 
@@ -372,8 +395,115 @@ export function historyHtml(game, C, R = 0, K = 0) {
 // <!-- @repeat N -->...<!-- @/repeat -->, innermost first so repeats can nest.
 function expandRepeats(html) {
   const re = /<!-- @repeat (\d+) -->((?:(?!<!-- @repeat)[\s\S])*?)<!-- @\/repeat -->/g;
-  while (html.includes('<!-- @repeat ')) html = html.replace(re, (_, n, body) => body.trim().repeat(+n));
+  while (html.includes('<!-- @repeat ')) {
+    const next = html.replace(re, (_, n, body) => body.trim().repeat(+n));
+    if (next === html) throw new Error('template: a <!-- @repeat N --> has no <!-- @/repeat -->, or its N is not a whole number');
+    html = next;
+  }
+  if (html.includes('<!-- @/repeat -->')) throw new Error('template: a <!-- @/repeat --> has no <!-- @repeat N -->');
   return html;
+}
+
+// ---- checks: a mistake in the manifest or template stops the build before any file is written ----
+const whole = n => Number.isInteger(n);
+const NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+export function checkGame(game) {
+  const errors = [];
+  const need = (ok, msg) => { if (!ok) errors.push(msg); };
+  const named = (n, what) => need(typeof n === 'string' && NAME.test(n), `${what}: ${JSON.stringify(n)} is not a usable name (letters, digits, _ and -, not starting with a digit)`);
+  const list = (v, what) => { const ok = v === undefined || Array.isArray(v); need(ok, `${what} must be a list`); return ok ? v || [] : []; };
+
+  need(typeof game.id === 'string' && game.id, 'id is missing');
+  need(typeof game.out === 'string' && /\.x?html$/.test(game.out), 'out must be a file name ending in .html or .xhtml');
+  need(typeof game.template === 'string', 'template is missing');
+  need(typeof game.data === 'function', 'data() is missing');
+  need(whole(game.actions) && game.actions > 0, 'actions must be a whole number, 1 or more');
+  for (const k of ['stretch', 'stretches']) need(whole(game.history?.[k]) && game.history[k] > 0, `history.${k} must be a whole number, 1 or more`);
+
+  const styles = Array.isArray(game.styles) ? game.styles : [];
+  need(styles.includes('data.css') && styles.includes('state.css'), 'styles must list data.css and state.css');
+  need(styles.slice(0, Math.max(0, styles.indexOf('state.css'))).every(s => s === 'data.css'), 'styles: only data.css may come before state.css, or its defaults replace your rules');
+
+  need(Array.isArray(game.fields) && game.fields.length, 'fields must list at least one field');
+  for (const f of Array.isArray(game.fields) ? game.fields : []) {
+    named(f?.name, 'field');
+    const min = f?.min ?? 0, max = f?.max;
+    if (!whole(min) || !whole(max)) { errors.push(`field ${f?.name}: min and max must be whole numbers`); continue; }
+    need(max >= min, `field ${f.name}: max is below min`);
+    need(Math.abs(min) <= VALUE_MAX && Math.abs(max) <= VALUE_MAX, `field ${f.name}: values must stay between -${VALUE_MAX} and ${VALUE_MAX}`);
+    need(max - min + 1 <= FIELD_CAP, `field ${f.name} has more than ${FIELD_CAP} values; split it`);
+  }
+
+  const record = list(game.record, 'record');
+  for (const f of record) {
+    named(f?.name, 'record field');
+    need(whole(f?.max) && f.max >= 0 && f.max + 2 <= FIELD_CAP, `record field ${f?.name}: max must be a whole number from 0 to ${FIELD_CAP - 2}`);
+  }
+  if (game.recordCount) {
+    const { name, from = [], base = 8 } = game.recordCount;
+    need(record.length, 'recordCount needs a record');
+    named(name, 'recordCount');
+    need(Array.isArray(from), 'recordCount.from must be a list');
+    need(whole(base) && base > 1 && base ** ((from.length || 0) + 1) - 1 <= VALUE_MAX, `recordCount.base must be a whole number above 1, and base^(number of froms + 1) - 1 at most ${VALUE_MAX}`);
+  }
+  if (game.recordProbes) {
+    need(record.length, 'recordProbes needs a record');
+    need(typeof game.recordProbes.when === 'string' && Array.isArray(game.recordProbes.names), 'recordProbes needs when and names');
+    for (const n of list(game.recordProbes.names, 'recordProbes.names')) named(n, 'record probe');
+  }
+
+  const grids = game.grids || {};
+  for (const [name, g] of Object.entries(grids)) {
+    need(whole(g.width) && g.width > 0 && whole(g.height) && g.height > 0 && whole(g.base) && g.base > 1 && typeof g.row === 'function',
+      `grid ${name} needs whole-number width, height and base (above 1), and row()`);
+  }
+  for (const p of list(game.probes, 'probes')) {
+    need(grids[p.grid], `probe: there is no grid called ${p.grid}`);
+    need(typeof p.ctx === 'string' && Array.isArray(p.slots), 'probe needs ctx and slots');
+    for (const s of list(p.slots, 'probe slots')) named(s, 'probe slot');
+    if (grids[p.grid]) {
+      need(whole(grids[p.grid].outside), `grid ${p.grid} needs a whole-number outside value (it has a probe)`);
+      need(['lsb', 'msd'].includes(grids[p.grid].order), `grid ${p.grid}: order must be lsb or msd (it has a probe)`);
+    }
+  }
+  for (const l of list(game.lanes, 'lanes')) {
+    need(grids[l.grid], `lane: there is no grid called ${l.grid}`);
+    need(typeof l.ctx === 'string', 'lane needs ctx');
+    need(typeof l.as === 'string' && l.as.startsWith('--') && NAME.test(l.as.slice(2)), `lane: as must be a property name with its dashes, like '--row', not ${JSON.stringify(l.as)}`);
+  }
+  if (errors.length) throw new Error(`${game.id || 'game'}: the manifest has mistakes:\n  - ${errors.join('\n  - ')}`);
+}
+
+// Every name the engine uses must have one meaning. Registered names are compared as generated
+// (so a field called q-new beside q, or wh0, or turn, is caught); the rest by list.
+function checkNames(game, sheets, engineSheets) {
+  const seen = new Set(), twice = new Set();
+  for (const css of [...engineSheets, ...sheets]) for (const [, n] of css.matchAll(/@property\s+(--[\w-]+)/g)) seen.has(n) ? twice.add(n) : seen.add(n);
+  if (twice.size) throw new Error(`${game.id}: these names are used twice, or the engine already uses them: ${[...twice].join(', ')}`);
+  const engineUses = new Set(engineSheets.flatMap(css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])));
+  const mine = [...game.fields, ...(game.record || [])].map(f => f.name);
+  const taken = mine.filter(n => n.startsWith('init-') || engineUses.has('--' + n));
+  if (taken.length) throw new Error(`${game.id}: the engine already uses these names, so fields can't: ${[...new Set(taken)].join(', ')}`);
+}
+
+function checkTemplate(game, tpl) {
+  const count = s => tpl.split(s).length - 1;
+  for (const m of ['<!-- @head -->', '<!-- @history -->']) if (count(m) !== 1) throw new Error(`${game.id}: the template must have ${m} exactly once`);
+  const open = count('<!-- @view -->'), close = count('<!-- @/view -->'), want = game.view === false ? 0 : 1;
+  if (open !== want || close !== want || (want && tpl.indexOf('<!-- @view -->') > tpl.indexOf('<!-- @/view -->')))
+    throw new Error(`${game.id}: the template must have ${want ? 'one <!-- @view --> ... <!-- @/view --> block' : 'no view block, since the manifest says view: false'}`);
+}
+
+// How many elements are open at once at the page's deepest point.
+const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
+export function nesting(html) {
+  let depth = 0, most = 0;
+  for (const [, close, name, self] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)([a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*?(\/?)>/g)) {
+    if (VOID.has(name.toLowerCase())) { if (!close) most = Math.max(most, depth + 1); continue; }
+    if (close) depth--; else { most = Math.max(most, ++depth); if (self) depth--; }
+  }
+  return most;
 }
 
 // opts: { stretch, stretches, out, pageOnly } override the manifest (used for test builds).
@@ -386,27 +516,44 @@ export async function build(gameDir, opts = {}) {
   if (opts.stretch) game.history.stretch = +opts.stretch;
   if (opts.stretches) game.history.stretches = +opts.stretches;
 
-  const { css, words, C, CV } = stateCss(game);
-  if (!opts.pageOnly) {
-    fs.writeFileSync(path.join(dir, 'data.css'), game.data());
-    fs.writeFileSync(path.join(dir, 'state.css'), css);
-  }
+  checkGame(game);
 
   const outFile = path.resolve(root, opts.out || game.out);
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const channelFile = outFile.replace(/\.x?html$/, '') + '.channel.css';
   // a page written as .xhtml is opened by Chrome's XML parser, which keeps far deeper nesting than
-  // the HTML parser's 512 levels; the template must then be
-  // well-formed XML, and the head's tags are closed
+  // the HTML parser's 513 levels; the template must then be well-formed XML, and the head's tags
+  // are closed
   const xml = outFile.endsWith('.xhtml'), end = xml ? '/>' : '>';
+
+  // everything is worked out and checked first, then written
+  const { css, words, C, CV } = stateCss(game);
   const record = recordLayout(game);
-  fs.writeFileSync(channelFile, channelCss(game, C, CV, record));
-  const files = [path.join(import.meta.dirname, 'engine.css'), path.join(import.meta.dirname, 'page.css'), ...game.styles.map(f => path.join(dir, f)), channelFile];
+  const channel = channelCss(game, C, CV, record);
+  const engineFiles = ['engine.css', 'page.css'].map(f => path.join(import.meta.dirname, f));
+  checkNames(game, [css, channel], engineFiles.map(f => fs.readFileSync(f, 'utf8')));
+  const source = fs.readFileSync(path.join(dir, game.template), 'utf8');
+  checkTemplate(game, source);
+  const body = expandRepeats(source)
+    .replace('<!-- @history -->', () => historyHtml(game, C, record.length / 2, Math.ceil(record.local.length / 2)))
+    .replace(/<!-- @view -->([\s\S]*?)<!-- @\/view -->/, (_, v) => chainOpen('view', CV, 'vu') + v + chainClose(CV));
+  const depth = nesting(body);
+  if (!xml && depth > DEPTH_MAX) throw new Error(`${game.id}: the page would be ${depth} levels deep, and Chrome's HTML parser stops at ${DEPTH_MAX}. Use fewer turns in a stretch (and more stretches), fewer fields or a smaller record, or an .xhtml page.`);
+  const stateFile = path.join(dir, 'state.css');
+  if (opts.pageOnly && (!fs.existsSync(stateFile) || fs.readFileSync(stateFile, 'utf8') !== css))
+    throw new Error(`${game.id}: state.css doesn't match game.mjs, so --page-only would mix old and new files. Build without it.`);
+  const dataSheet = opts.pageOnly ? null : game.data();
+
+  if (!opts.pageOnly) {
+    fs.writeFileSync(path.join(dir, 'data.css'), dataSheet);
+    fs.writeFileSync(stateFile, css);
+  }
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.writeFileSync(channelFile, channel);
+  const files = [...engineFiles, ...game.styles.map(f => path.join(dir, f)), channelFile];
   const sheets = files.map(f => path.relative(path.dirname(outFile), f).split(path.sep).join('/'));
   const hash = crypto.createHash('sha256');
   for (const f of files) hash.update(fs.readFileSync(f));
-  let tpl = fs.readFileSync(path.join(dir, game.template), 'utf8');
-  hash.update(tpl);
+  hash.update(source);
   const buildId = `${game.id}-${hash.digest('hex').slice(0, 12)}`;
 
   const head = [
@@ -415,11 +562,7 @@ export async function build(gameDir, opts = {}) {
     `<link rel="icon" href="data:,"${end}`,
     ...sheets.map(f => `<link rel="stylesheet" href="${f}"${end}`),
   ].join('\n');
-  if (!CV !== !tpl.includes('<!-- @view -->')) throw new Error(`${game.id}: the template has a view block only if the manifest does not say view: false`);
-  tpl = expandRepeats(tpl)
-    .replace('<!-- @head -->', head)
-    .replace('<!-- @history -->', historyHtml(game, C, record.length / 2, Math.ceil(record.local.length / 2)))
-    .replace(/<!-- @view -->([\s\S]*?)<!-- @\/view -->/, (_, body) => chainOpen('view', CV, 'vu') + body + chainClose(CV));
+  const tpl = body.replace('<!-- @head -->', () => head);
   fs.writeFileSync(outFile, tpl);
   const turns = game.history.stretch * game.history.stretches;
   const rec = record.length ? `, record ${record.local.length} words a tail, ${record.length} words / ${record.length / 2} containers read` : '';
@@ -427,7 +570,8 @@ export async function build(gameDir, opts = {}) {
   return { game, words, C, R: record.length / 2, buildId };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// real paths, so it also runs when its folder is reached through a symlink
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(import.meta.filename) === fs.realpathSync(process.argv[1])) {
   const args = process.argv.slice(2), dirs = [], opts = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--page-only') opts.pageOnly = true;
