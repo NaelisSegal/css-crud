@@ -1,15 +1,16 @@
 # CSS CRUD
 
 People say CSS can't create, update or delete data. With some new CSS, it can. This is a small
-engine that does it, with chess as the example. The chess can play against computer with over 1000 elo with just css and html no javscriot
+engine that does it, with chess as the example. The chess can play against computer with over 1000 elo with just css and html no JavaScript
 
 **To play:** download this repo (Code > Download ZIP) and open `chess/chess.html` in Chrome.
 It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari although can.
 
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
 every draw. You can play two players on one screen, or against the computer, which is CSS too.
-It scored about 1200 to 1300 against Stockfish's limited-strength settings. That isn't a human
-rating.
+It's about 1200 to 1300 Elo, measured against Stockfish's limited-strength settings, so that isn't
+a human rating. Those games used a JavaScript copy of the computer player, because it's faster to
+test. The copy gave the same results as the CSS on all 2,900 positions we compared.
 
 ## How it works
 
