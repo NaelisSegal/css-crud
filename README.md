@@ -89,6 +89,10 @@ view. Copy how `chess/games/chess` does it, then build it with Node:
 
     node engine/build.mjs chess/games/chess
 
+**Text works too.** Store each letter as a number (A is 1, B is 2 and so on), make on-screen keys
+the clicks, and show the letters with a CSS counter. We tested this with a name of up to 8 letters,
+including backspace, take back, and reopening a copy of the live page's HTML.
+
 More rows means more fields. A rule can also use several rows at once, such as adding up a total.
 The comment at the top of `engine/engine.css` lists everything rules can use.
 
@@ -104,17 +108,17 @@ without building again, but a full build will replace your changes. Add `--page-
 
 ## Limits
 
-- **Space is fixed.** The number of turns and the amount of data are set when you build the page.
-  Chess has 600 turns, enough for about 300 moves, counting each player's moves separately.
-- **Data is whole numbers** from -999,999 to 999,999. Each one can have up to 1,000,000 different
-  values. Text has to be chosen from a list in the CSS.
-- **Your CSS can change the data by accident.** Data is stored as box sizes, so a border, padding or
-  maximum width on the engine's boxes can change it. The top of `engine/engine.css` lists them.
-- **It only takes clicks.** There is no free typing, network or shared database. Each copy of the
-  page has its own data.
-- **Reloading starts again.** To keep your data, save the page in Chrome as "Webpage, Complete".
-  We tested this by saving the live page's HTML and reopening it, not through Chrome's Save menu.
-  "Webpage, HTML Only" and "Webpage, Single File" aren't expected to keep a working game.
+- **You choose how much space there is.** CSS can't add to the page, so you set the number of turns
+  and the amount of data when you build it. Chess has 600 turns, enough for about 300 moves, counting
+  each player's moves separately. Taking back a turn lets you use it again.
+- **Data is stored as whole numbers** from -999,999 to 999,999. Each one can have up to 1,000,000
+  different values.
+- **Input is clicks**, including on-screen keys. CSS can't read what's typed in a normal text box.
+- **Data is kept by saving the page.** Save it in Chrome as "Webpage, Complete", then open that file
+  to carry on. Reloading without saving starts again. We tested this by saving the live page's HTML
+  and reopening it, not through Chrome's Save menu. "Webpage, HTML Only" and "Webpage, Single File"
+  aren't expected to keep a working game.
+- **There is no network or shared database.** Each copy of the page has its own data.
 - **More rules and data make it slower.** The chess computer usually takes about 0.1 seconds to
   reply. The slowest reply we saw took about 1.4 seconds.
 

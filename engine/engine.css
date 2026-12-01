@@ -73,9 +73,9 @@
               --<name>-g<g>        turn g + 1 of the page, earlier stretches
               -1                   in any slot not written yet
    Values above a field's or record slot's max (or below its min) are
-   limited to it. Don't style the engine's own boxes (.st, .q, .view and
-   everything in .o): a border, padding or max-width that reaches them
-   (such as i { border: ... }) changes the data.
+   limited to it. The engine's own boxes (.st, .q, .view and everything in
+   .o) are protected from ordinary page styles such as borders, padding,
+   size limits, zoom and transforms. Don't style them with !important.
    Patterns the generator writes from a game's manifest (state.css):
      grid probes  --<slot>-x/-y in, --<slot> out: one cell of a packed grid
      grid lanes   the n-th element of a context carries row n of a grid
@@ -102,6 +102,22 @@
 .o { display: none; }
 .o > i { position: absolute; top: 0; left: 0; }
 .genesis > .o { display: block; }
+
+/* ---- the data boxes keep their own sizes ----
+   Their sizes are the data, so a page's own styles (a border, padding, a maximum
+   width, box-sizing, zoom ...) must not reach them. */
+.genesis, .st, .q, .view, .o > i {
+  box-sizing: content-box !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important;
+  min-width: 0 !important; min-height: 0 !important;
+  max-width: none !important; max-height: none !important;
+  aspect-ratio: auto !important; zoom: 1 !important;
+  transform: none !important; translate: none !important; rotate: none !important; scale: none !important;
+  transition: none !important; animation: none !important;
+}
+/* zoom adds up through every level, even ones with no box of their own */
+.history, .u, .mu, .vu, .t, .r, .o, .pin { zoom: 1 !important; }
+.history, .o { transform: none !important; translate: none !important; rotate: none !important; scale: none !important; }
 
 /* ---- committing a turn ----
    ok   = all earlier turns accepted, exactly one input open,
