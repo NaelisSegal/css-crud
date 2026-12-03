@@ -1,42 +1,80 @@
 # CSS CRUD
 
-The aim of this repo is to do CRUD (create, read, update and delete data) in CSS.
+The aim of this repo is to do CRUD (create, read, update and delete data) in CSS. It isn't fully
+there yet. This is work towards it.
 
-**There is a database that works: [`database/`](database/).** You describe tables and fields in one
-file, and the build makes a page where CSS adds, changes and removes rows, keeps the rules
-(required and unique fields, references between tables) and refuses clicks that break them.
-[Try the library example](https://naelissegal.github.io/css-crud/database/library/library.xhtml)
-in Chrome.
+## How it works now: like event sourcing
 
-Underneath, everything here works the same way. The page is built in advance with a fixed number
-of empty slots for clicks. Each click opens a `<details>` element, and CSS works out the current
-data from which ones are open. The data lives only in the open page: a reload starts again, and how
-much it can hold is set when the page is built.
+Event sourcing is a way of building apps where you don't store the data itself. You store a list of
+every change that happened, in order, and work out the current data from that list. A bank account
+works like this: the bank keeps the list of payments, and your balance is worked out from it.
+
+Here the list of changes is the page's clicks. Each click opens a `<details>` element, and it stays
+open. HTML only remembers which ones are open. CSS reads them in order and works out the data after
+each one: which rows a table has, or where every chess piece is. CSS also decides which clicks count.
+A click that breaks a rule changes nothing.
+
+There is one difference. In event sourcing the list usually only grows, and undoing something is a
+new change added to the end. Here, Take back really removes the last click from the list, and CSS
+works the data out again without it.
+
+This is also why it isn't full CRUD yet:
+
+- **The space is fixed.** CSS can't make new HTML elements, so every slot for a click has to be
+  in the page from the start. When they're used up, the page is full.
+- **The data isn't stored as data.** Only the clicks are kept. A reload starts again, but a saved
+  copy of the page keeps the clicks, so it keeps the data too.
+- **Each copy of the page has its own data.** There's no server and nothing is shared.
+
+## What works so far
+
+- **[`database/`](database/): a database.** You describe tables and fields in one file, and the
+  build makes a page where CSS adds, changes and removes rows, keeps the rules (required and unique
+  fields, references between tables) and refuses clicks that break them.
+  [Try the library example](https://naelissegal.github.io/css-crud/database/library/library.xhtml)
+  in Chrome.
+- **`chess/`: chess.** The same engine, keeping a game instead of tables.
+  [Play the chess demo](https://naelissegal.github.io/css-crud/chess/chess.html) in Chrome.
+
+Both need a recent version of Chrome (tested on Chrome 158). This code doesn't work in Firefox or
+Safari, although it can with different code that's less clean (not in this repo). You can also
+download this repo (Code > Download ZIP) and open the pages from it.
 
 The rest of this README is about the engine, with chess as the example.
 
-**[Play the chess demo](https://naelissegal.github.io/css-crud/chess/chess.html)** in Chrome, or
-download this repo (Code > Download ZIP) and open `chess/chess.html`. It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
-although it can with different code that's less clean (not in this repo).
+## Chess
 
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
 every draw. You can play two players on one screen, or against the computer, which is CSS too.
-It's about 1200 to 1300 Elo, measured against Stockfish's limited-strength settings, so that isn't
-a human rating.
 
-## What CRUD means here
+**How strong the computer is.** We played it against Stockfish, a chess program that can be set to
+play weaker. It played 400 games against Stockfish's weakest setting, called 1320, and 400 against
+the setting called 1600, at a tenth of a second a move. It scored 47% against 1320 (wins plus half
+the draws) and 9% against 1600. So it's a little weaker than Stockfish's weakest setting.
 
-The page keeps a list of clicks: each one opens a `<details>` element. CSS works out the current data
-from that list, and decides which clicks count. This is like event sourcing, where an app saves a
-list of changes and works out its data from them. The difference is that event sourcing usually only
-adds to the list. Here, Take back removes the last change, like undo.
+We don't give it a rating, because these results can't support one:
 
-| | In the engine | In chess |
-|---|---|---|
-| **Create** | a turn adds data | a move is added to the game |
-| **Read** | the page shows the newest turn's data | you see the board |
-| **Update** | a turn changes data | a piece changes square |
-| **Delete** | a turn clears data, or you close the last `<details>` to remove that turn | a captured piece is gone, or you take a move back |
+- **Stockfish's numbers aren't human ratings.** Stockfish measured its settings against other chess
+  programs, at longer time limits than our games. A person rated 1320 might play quite differently.
+- **There's nothing weaker to test against.** 1320 is Stockfish's lowest setting. Any number below
+  it would be a guess worked out from games against that one setting.
+- **The two settings don't agree.** The games against 1320 point to about 1300, and the games
+  against 1600 point to about 1200.
+
+Those games used a JavaScript copy of the computer player, because it's faster to test. The copy
+chose the same move as the CSS in all 2,900 positions we compared.
+
+### What create, read, update and delete mean in chess
+
+Chess isn't a database: it keeps one thing, the position, not tables of rows. But each click still
+creates, reads, changes or deletes data:
+
+- **Create.** A move adds a new position to the game. CSS works it out from the position before
+  and the click.
+- **Read.** The board shows the newest position.
+- **Update.** A move changes a piece's square, and whose turn it is.
+- **Delete.** A capture removes a piece from the data. Take back deletes the last move from the list
+  of clicks, and CSS works the position out again without it.
 
 **The turns are made in advance, but the answers aren't.** They're empty slots, ready for clicks. New
 chess positions and the computer's moves aren't stored in the page. CSS works them out as you play.
@@ -65,7 +103,8 @@ The engine doesn't know anything about chess. It can run other things that work 
 
     old data + a click = new data
 
-That could be another game, a to-do list or a stock list. You choose:
+That could be another game, a to-do list or a stock list. The database in `database/` is made this
+way, with the CSS written out from a list of tables. You choose:
 
 1. **The data:** a list of whole numbers, each with a maximum.
 2. **The clicks:** how many different things can be clicked.
