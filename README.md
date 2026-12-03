@@ -1,7 +1,50 @@
 # CSS CRUD
 
-The aim of this repo is to do CRUD (create, read, update and delete data) in CSS. It isn't fully
-there yet. This is work towards it.
+The aim of this repo is to do CRUD (create, read, update and delete data) in CSS. Depending on how you define CRUD,
+it may not be CRUD yet. But this is work towards it.
+
+**[Try the database](https://naelissegal.github.io/css-crud/database/library/library.xhtml)** or
+**[play chess](https://naelissegal.github.io/css-crud/chess/chess.html)** in Chrome. The pages
+have no JavaScript. CSS does all the work.
+
+## What works so far
+
+### A database
+
+`database/` makes a database page from one file that describes its tables and fields. On the page,
+CSS:
+
+- **adds, changes and removes rows.** Each row gets a serial number that's never given out again.
+- **keeps the rules:** required fields, unique fields, a maximum for numbers and a maximum length
+  for text.
+- **keeps references between tables.** You can't save a book whose author isn't there, and you
+  can't remove an author while a book still names them. The books table shows each author's name
+  (a join).
+- **finds and sorts rows**, and can add up a number field.
+- **treats each click as one transaction.** All of it happens, or none of it does. A click that
+  breaks a rule changes nothing, and the page says which rule.
+
+The library example has two tables, authors and books. A test plays it in headless Chrome and,
+after every click, checks every value against a plain JavaScript version of the same database.
+Last run: 374 clicks, 0 wrong. More in [`database/README.md`](database/README.md).
+
+### Chess
+
+The same engine, keeping a chess game instead of tables. The CSS works out all the rules of chess,
+and the computer player is CSS too. It shows how far the engine can go: a page with 600 turns,
+where every move is checked against the rules and the computer's replies are worked out in CSS.
+
+Both need a recent version of Chrome (tested on Chrome 158). This code doesn't work in Firefox or
+Safari, although it can with different code that's less clean (not in this repo). You can also
+download this repo (Code > Download ZIP) and open the pages from it.
+
+## Why it isn't full CRUD yet
+
+- **The space is fixed.** CSS can't make new HTML elements, so every row and every click has to be
+  in the page from the start. When they're used up, the page is full.
+- **The data isn't stored as data.** Only the clicks are kept. A reload starts again, but a saved
+  copy of the page keeps the clicks, so it keeps the data too.
+- **Each copy of the page has its own data.** There's no server and nothing is shared.
 
 ## How it works now: like event sourcing
 
@@ -12,37 +55,14 @@ works like this: the bank keeps the list of payments, and your balance is worked
 Here the list of changes is the page's clicks. Each click opens a `<details>` element, and it stays
 open. HTML only remembers which ones are open. CSS reads them in order and works out the data after
 each one: which rows a table has, or where every chess piece is. CSS also decides which clicks count.
-A click that breaks a rule changes nothing.
+A click that breaks a rule changes nothing. The list of clicks lasts as long as the page does, so a
+reload clears it.
 
 There is one difference. In event sourcing the list usually only grows, and undoing something is a
 new change added to the end. Here, Take back really removes the last click from the list, and CSS
 works the data out again without it.
 
-This is also why it isn't full CRUD yet:
-
-- **The space is fixed.** CSS can't make new HTML elements, so every slot for a click has to be
-  in the page from the start. When they're used up, the page is full.
-- **The data isn't stored as data.** Only the clicks are kept. A reload starts again, but a saved
-  copy of the page keeps the clicks, so it keeps the data too.
-- **Each copy of the page has its own data.** There's no server and nothing is shared.
-
-## What works so far
-
-- **[`database/`](database/): a database.** You describe tables and fields in one file, and the
-  build makes a page where CSS adds, changes and removes rows, keeps the rules (required and unique
-  fields, references between tables) and refuses clicks that break them.
-  [Try the library example](https://naelissegal.github.io/css-crud/database/library/library.xhtml)
-  in Chrome.
-- **`chess/`: chess.** The same engine, keeping a game instead of tables.
-  [Play the chess demo](https://naelissegal.github.io/css-crud/chess/chess.html) in Chrome.
-
-Both need a recent version of Chrome (tested on Chrome 158). This code doesn't work in Firefox or
-Safari, although it can with different code that's less clean (not in this repo). You can also
-download this repo (Code > Download ZIP) and open the pages from it.
-
-The rest of this README is about the engine, with chess as the example.
-
-## Chess
+## More about chess
 
 The stylesheet works out all the rules of chess, including castling, en passant, promotion and
 every draw. You can play two players on one screen, or against the computer, which is CSS too.
@@ -64,24 +84,6 @@ We don't give it a rating, because these results can't support one:
 Those games used a JavaScript copy of the computer player, because it's faster to test. The copy
 chose the same move as the CSS in all 2,900 positions we compared.
 
-### What create, read, update and delete mean in chess
-
-Chess isn't a database: it keeps one thing, the position, not tables of rows. But each click still
-creates, reads, changes or deletes data:
-
-- **Create.** A move adds a new position to the game. CSS works it out from the position before
-  and the click.
-- **Read.** The board shows the newest position.
-- **Update.** A move changes a piece's square, and whose turn it is.
-- **Delete.** A capture removes a piece from the data. Take back deletes the last move from the list
-  of clicks, and CSS works the position out again without it.
-
-**The turns are made in advance, but the answers aren't.** They're empty slots, ready for clicks. New
-chess positions and the computer's moves aren't stored in the page. CSS works them out as you play.
-
-**A new click doesn't replay everything.** Each turn starts with the data from the turn before it.
-When you open a saved page, CSS works the data out again from the saved clicks.
-
 ## How it works
 
 **Memory.** The page is a long row of turns. Each turn has one `<details>` element for each thing
@@ -97,14 +99,19 @@ turn replaces it.
 data is turned into the sizes of invisible boxes. The next 100 turns read those sizes using anchor
 positioning and container units, and turn them back into data.
 
+**The turns are made in advance, but the answers aren't.** They're empty slots, ready for clicks. New
+chess positions and the computer's moves aren't stored in the page. CSS works them out as you play.
+
+**A new click doesn't replay everything.** Each turn starts with the data from the turn before it.
+When you open a saved page, CSS works the data out again from the saved clicks.
 ## Using it for other things
 
 The engine doesn't know anything about chess. It can run other things that work like this:
 
     old data + a click = new data
 
-That could be another game, a to-do list or a stock list. The database in `database/` is made this
-way, with the CSS written out from a list of tables. You choose:
+The database in `database/` is one example, with the CSS written out from a list of tables. The
+stock list below shows the idea at its smallest. You choose:
 
 1. **The data:** a list of whole numbers, each with a maximum.
 2. **The clicks:** how many different things can be clicked.
@@ -173,21 +180,18 @@ without building again, but a full build will replace your changes. Add `--page-
 
 ## Limits
 
-- **You choose how much space there is.** CSS can't add to the page, so you set the number of turns
-  and the amount of data when you build it. Chess has 600 turns, enough for about 300 moves, counting
-  each player's moves separately. Taking back a turn lets you use it again.
+- **How much space.** You set the number of turns and the amount of data when you build it. Chess
+  has 600 turns, enough for about 300 moves, counting each player's moves separately. Taking back a turn lets you use it again.
 - **Data is stored as whole numbers** from -999,999 to 999,999. Each one can have up to 1,000,000
   different values.
 - **Input is clicks**, including on-screen keys. CSS can't read what's typed in a normal text box.
-- **Saving works, but a reload starts again.** The open `<details>` elements hold the data, so a
-  saved copy of the page's live HTML keeps it. We tested this by reopening a copy, not through
+- **Saving a copy.** The open `<details>` elements hold the data, so a saved copy of the page's live HTML keeps it. We tested this by reopening a copy, not through
   Chrome's Save menu. There, use "Webpage, Complete". "HTML Only" and "Single File" aren't expected
   to keep the data. A reload loads the original page, where they're all closed.
 - **Keeping data after a reload is easy to add, but not with CSS alone.** A few lines of JavaScript
   can remember which `<details>` are open and open them again. CSS still does everything else. We
   tested this with chess, including after a take back. It's not included, so the page has no
   JavaScript. To add it, you'd also need to change the page's security rule, which blocks scripts.
-- **There is no network or shared database.** Each copy of the page has its own data.
 - **More rules and data make it slower.** The chess computer usually takes about 0.1 seconds to
   reply. The slowest reply we saw took about 1.4 seconds.
 
@@ -205,3 +209,4 @@ without building again, but a full build will replace your changes. Add `--page-
 
 Inspired by Pascal Thormeier's
 [CSS as the backend](https://dev.to/thormeier/dont-try-this-at-home-css-as-the-backend-what-3oih).
+His CSS runs on a server, read by JavaScript. Here the browser runs the CSS, with no JavaScript.
