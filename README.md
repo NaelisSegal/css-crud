@@ -1,9 +1,21 @@
 # CSS CRUD
 
-This is a small engine for making pages that create, read, update and delete data (CRUD) with just
-HTML and CSS. HTML remembers the clicks, and CSS works out the data from them. The example is chess.
+The aim of this repo is to do CRUD (create, read, update and delete data) in CSS.
 
-**[Play the live demo](https://naelissegal.github.io/css-crud/chess/chess.html)** in Chrome, or
+**There is a database that works: [`database/`](database/).** You describe tables and fields in one
+file, and the build makes a page where CSS adds, changes and removes rows, keeps the rules
+(required and unique fields, references between tables) and refuses clicks that break them.
+[Try the library example](https://naelissegal.github.io/css-crud/database/library/library.xhtml)
+in Chrome.
+
+Underneath, everything here works the same way. The page is built in advance with a fixed number
+of empty slots for clicks. Each click opens a `<details>` element, and CSS works out the current
+data from which ones are open. The data lives only in the open page: a reload starts again, and how
+much it can hold is set when the page is built.
+
+The rest of this README is about the engine, with chess as the example.
+
+**[Play the chess demo](https://naelissegal.github.io/css-crud/chess/chess.html)** in Chrome, or
 download this repo (Code > Download ZIP) and open `chess/chess.html`. It needs a recent version (tested on Chrome 158) and this code doesn't work in Firefox or Safari,
 although it can with different code that's less clean (not in this repo).
 
@@ -142,6 +154,7 @@ without building again, but a full build will replace your changes. Add `--page-
 
 ## Files
 
+- `database/`: the database (see its README)
 - `engine/`: the engine, the page's basic styles and the build script
 - `chess/chess.html`: the game
 - `chess/games/chess/rules.css`: the rules of chess and the computer player

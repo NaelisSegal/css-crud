@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>CSS Library</title>
+<!-- @head -->
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <h1>CSS LIBRARY</h1>
+    <p class="subtitle">a database kept by the stylesheet: every add, change, removal and refusal is worked out in CSS</p>
+  </header>
+  <p class="unsupported">This doesn't work in this browser, because it uses new CSS. Please open it in a recent version of Chrome.</p>
+  <main class="columns">
+    <section class="play" aria-label="Tables">
+      <div class="slot msg-slot"></div>
+      <h2 class="tbl-h">Authors</h2>
+      <div class="slot form-slot form-t1"></div>
+      <div class="slot tbl-slot tbl-t1"></div>
+      <h2 class="tbl-h">Books</h2>
+      <div class="slot form-slot form-t2"></div>
+      <div class="slot tbl-slot tbl-t2"></div>
+    </section>
+    <aside class="panel">
+      <div class="slot keys-slot"></div>
+      <div class="slot rewind-slot"></div>
+      <div class="slot log-slot"></div>
+      <p class="newgame"><a href="">Start again</a> <span>(reloads the page)</span></p>
+      <section class="help">
+        <h2>How to use it</h2>
+        <ul>
+          <li>Each table has a draft row above it. Click a field's button, then type with the keys on the right. Text fields take letters and spaces, the others take digits.</li>
+          <li><b>Add</b> puts the draft into the first free row, with the next serial number (#). <b>New</b> empties the draft.</li>
+          <li>Click a row to pick it. Its values are copied into the draft. Change them, then <b>Save</b>, or <b>Remove</b> the row.</li>
+          <li>A field that refers to another table takes that table's serial number, and shows the row it names. You can't remove a row while another row still refers to it.</li>
+          <li><b>Find</b> shows only the rows that match what's in the draft. Text matches when it starts with what you typed. <b>Sort</b> orders the table by each field in turn.</li>
+          <li>When a click breaks a rule, nothing changes and the line at the top says why. Click the ringed button to clear it.</li>
+          <li>Take back undoes the last click. Saving the page keeps the data.</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+</div>
+<!-- @history -->
+<!-- @view -->
+<div class="v-msg" role="status" aria-live="polite"><p class="v-msg1"></p><p class="v-msg2"></p></div>
+<div class="v-tbl v-t1"><p class="v-head"><i>#</i><i>Name</i><i>Born</i></p><!-- @repeat 8 --><p class="v-row"><i class="c-id"></i><i class="c-f1"></i><i class="c-f2"></i></p><!-- @/repeat --><p class="v-foot"></p></div>
+<div class="v-tbl v-t2"><p class="v-head"><i>#</i><i>Title</i><i>Author</i><i>Year</i><i>Copies</i></p><!-- @repeat 16 --><p class="v-row"><i class="c-id"></i><i class="c-f1"></i><i class="c-f2"></i><i class="c-f3"></i><i class="c-f4"></i></p><!-- @/repeat --><p class="v-foot"></p></div>
+<div class="v-log"><p class="v-lh"></p><!-- @repeat 8 --><p class="v-l"></p><!-- @/repeat --></div>
+<!-- @/view -->
+</body>
+</html>
